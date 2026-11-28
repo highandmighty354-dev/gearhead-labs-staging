@@ -2,7 +2,7 @@
 
 The manual, approval-gated workflow that runs the hosted TEST tests of the **Hosted TEST Verification Procedure,
 revision 10** (`Hosted-TEST-Verification-Procedure-C1-B1-revision-10.md`, SHA-256 `7df81020…c482`) against the staging
-project. **P3 follows revision 11**, committed here as `.github/hosted-verification/Hosted-TEST-Verification-Procedure-C1-B1-revision-11.md` (SHA-256 `b6f9d726449f76786cf84e21e2914016af5efc88ac81abf4732519f86b097663`), which changes P3 only. **A4 only adds this capability.** Running any suite is a separate approval (A10). Nothing here deploys,
+project. **P3 follows revision 11**, committed here as `.github/hosted-verification/Hosted-TEST-Verification-Procedure-C1-B1-revision-11.md` (SHA-256 `f10b68b3b2df3fe0e77b610dc0ec79b129130b08760d64176c4c64a5e93073e1`), which changes P3 only. **A4 only adds this capability.** Running any suite is a separate approval (A10). Nothing here deploys,
 configures or opens anything.
 
 - Workflow: `.github/workflows/hosted-verification.yml`
