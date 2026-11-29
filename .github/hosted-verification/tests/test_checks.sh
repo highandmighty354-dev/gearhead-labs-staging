@@ -33,7 +33,7 @@ run "context: re-run refused" fail "re-runs are refused" -- env EVENT=workflow_d
 for s in ALL all "" "D4 D2" P3P4; do
   run "context: suite '$s' refused" fail "test suite must be exactly one of" -- env EVENT=workflow_dispatch REPO=highandmighty354-dev/gearhead-labs-staging GIT_REF=refs/heads/main RUN_ATTEMPT=1 "SUITE=$s" STAGING_REPOSITORY=highandmighty354-dev/gearhead-labs-staging bash -c ". '$CHECKS'; check_context"
 done
-for s in P1-P2 D1 D3 D4 D2 P3 P4; do
+for s in P1-P2 D1 D3 D4 D2 P3 P4 R2; do
   run "context: suite $s accepted" pass "" -- env EVENT=workflow_dispatch REPO=highandmighty354-dev/gearhead-labs-staging GIT_REF=refs/heads/main RUN_ATTEMPT=1 SUITE=$s STAGING_REPOSITORY=highandmighty354-dev/gearhead-labs-staging bash -c ". '$CHECKS'; check_context"
 done
 
@@ -71,6 +71,11 @@ for s in D4 D2 P3 P4; do
   run "prereq: $s refused without the A8 window" fail "HV_TEST_WINDOW" -- pre $s "" deployed-under-A7 ""
   run "prereq: $s accepted with both attestations" pass "A7.*A8" -- pre $s "" deployed-under-A7 open-under-A8
 done
+run "prereq: R2 refused without the A7 receiver" fail "HV_RECEIVER_STATUS" -- pre R2 "" "" ""
+run "prereq: R2 refused with a loose receiver value" fail "HV_RECEIVER_STATUS" -- pre R2 "" deployed ""
+run "prereq: R2 refused while the A8 window is attested open" fail "switch is OFF.*HV_TEST_WINDOW" -- pre R2 "" deployed-under-A7 open-under-A8
+run "prereq: R2 refused with any HV_TEST_WINDOW value" fail "HV_TEST_WINDOW is set" -- pre R2 "" deployed-under-A7 closed
+run "prereq: R2 accepted with the A7 receiver and no window" pass "A7.*not attested open.*Management API" -- pre R2 "" deployed-under-A7 ""
 
 # --- the approval gate and other runs, against a fake GitHub API
 FAKE="$T/fake"; mkdir -p "$FAKE/bin"

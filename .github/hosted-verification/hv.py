@@ -12,10 +12,14 @@ It is started only by .github/workflows/hosted-verification.yml, in the job that
            P3     two database sessions (revision 11): rollup holds the analytics lock; once L1, sent through the receiver,
                   is seen waiting on it, the lock is held at least 1.5 s more
            P4     about 20 minutes of paced ingestion (<= 250 events, repeats included) alongside the scheduled rollup
+           R2     revision 11 R2 / A14 (also used for R4): the receiver's switch is OFF. The function settings are read
+                  from the Supabase Management API first (names only; refused unless ANALYTICS_INGEST_ENABLED is absent),
+                  then exactly one synthetic TEST batch is sent in its own evidence window, then the settings are re-read
 
-What it never does: insert into an analytics table directly, use a service-role key, read or print a secret,
+What it never does: insert into an analytics table directly, use a service-role key, read or print a secret's value,
 record request bodies, IP addresses or connection strings, contact any host other than
-https://<TEST_REF>.supabase.co and the staging database, or run more than the one selected suite.
+https://<TEST_REF>.supabase.co, the staging database and (R2 only, one read-only GET of the function-secret list)
+https://api.supabase.com/v1/projects/<TEST_REF>/secrets, or run more than the one selected suite.
 Database reads run in READ ONLY transactions. The only database writes are the ones Revision 10 specifies:
 analytics_rollup(today) and analytics_rollup_pending() (P3, P4). Every event goes through the HTTP receiver.
 
@@ -25,6 +29,7 @@ Exit status: 0 = the suite's verdict is PASS; 2 = the suite ran and its verdict 
 """
 import datetime as _dt
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -37,10 +42,12 @@ import time
 
 PRODUCTION_REF = "jmztpjudwzjvrcdtjynd"
 STAGING_REPOSITORY = "highandmighty354-dev/gearhead-labs-staging"
-SUITES = ["P1-P2", "D1", "D3", "D4", "D2", "P3", "P4"]
-SUITE_CODE = {"P1-P2": "0012", "D1": "00d1", "D3": "00d3", "D4": "00d4", "D2": "00d2", "P3": "00f3", "P4": "00f4"}
+SUITES = ["P1-P2", "D1", "D3", "D4", "D2", "P3", "P4", "R2"]
+SUITE_CODE = {"P1-P2": "0012", "D1": "00d1", "D3": "00d3", "D4": "00d4", "D2": "00d2", "P3": "00f3", "P4": "00f4",
+              "R2": "00a2"}
 PROBE_SUITES = {"D1", "D3"}
 RECEIVER_SUITES = {"D4", "D2", "P3", "P4"}
+SWITCH_OFF_SUITES = {"R2"}                       # the receiver's switch must be verified OFF (Management API) first
 # Owner attestations (repository variables) that the separately approved steps have happened. Exact values only.
 PREREQUISITES = {
     "HV_PROBE_STATUS": "deployed-under-A9",     # D1, D3: the temporary probe was approved and deployed (A9)
@@ -119,12 +126,18 @@ def check_origin(origin, ref):
 
 
 def check_prerequisites(suite, env):
-    """D1/D3 need the A9 probe; D4/D2/P3/P4 need the A7 receiver and the A8 window. Exact owner-set values only."""
+    """D1/D3 need the A9 probe; D4/D2/P3/P4 need the A7 receiver and the A8 window. Exact owner-set values only.
+    R2 needs the A7 receiver and the A8 window NOT attested open (the switch itself is read from Supabase in the suite)."""
     need = []
     if suite in PROBE_SUITES:
         need = ["HV_PROBE_STATUS"]
     elif suite in RECEIVER_SUITES:
         need = ["HV_RECEIVER_STATUS", "HV_TEST_WINDOW"]
+    elif suite in SWITCH_OFF_SUITES:
+        need = ["HV_RECEIVER_STATUS"]
+        if env.get("HV_TEST_WINDOW", ""):
+            raise Refused(f"{suite} verifies that the receiver's switch is OFF, but repository variable HV_TEST_WINDOW is set "
+                          f"('{env.get('HV_TEST_WINDOW')[:40]}'): clear it (A11 close) before running {suite}")
     for name in need:
         if env.get(name, "") != PREREQUISITES[name]:
             raise Refused(f"prerequisite missing for {suite}: repository variable {name} must be exactly "
@@ -233,6 +246,12 @@ class Evidence:
                     "steps": [], "requests": [], "results": {}, "inconclusive": [], "limitations": [], "verdict": None}
         self.client = []
         self.lock = threading.Lock()
+        self.never_write = []            # values seen at run time that must never appear in evidence (not serialised)
+
+    def forbid(self, values):
+        """Registers run-time values (e.g. what the Management API returned) that evidence must never contain."""
+        with self.lock:
+            self.never_write.extend(v for v in values if isinstance(v, str) and len(v) >= 12)
 
     def step(self, name, **data):
         with self.lock:
@@ -255,6 +274,7 @@ class Evidence:
         base = f"hosted-verification-{self.doc.get('suite', 'x')}-run{self.doc.get('run_id', '0')}-{stamp}"
         ev_text = json.dumps(self.doc, indent=2, sort_keys=False, default=str)
         cl_text = "".join(json.dumps(x, default=str) + "\n" for x in self.client)
+        forbidden = list(forbidden) + self.never_write
         scrub_check(ev_text, forbidden)
         scrub_check(cl_text, forbidden)
         os.makedirs(out_dir, exist_ok=True)
@@ -494,6 +514,135 @@ def std_headers(origin, run_id, content=True):
     return h
 
 
+# ---------------------------------------------------------------- function settings (R2): Management API, read-only
+# The deployed receiver reads its settings from the project's Edge Function secrets. GET /v1/projects/<ref>/secrets
+# (Management API "List all secrets"; fine-grained permission edge_functions_secrets_read, shown as "Edge Function
+# Secrets: Read") returns an array of the user-defined Edge Function secrets exposed by that endpoint, each with
+# {name: string, value: string, updated_at?: string} (name and value required: supabase.com/docs/reference/api/
+# v1-list-all-secrets). Supabase-injected SUPABASE_* variables are a separate reserved category; whether this endpoint
+# lists them is not documented. `value` is NOT the plaintext: it is the lowercase hex SHA-256 digest. Evidence:
+# Supabase's own Terraform provider (github.com/supabase/terraform-provider-supabase, internal/provider/
+# edge_function_secrets_resource.go at b7a7964), which reads this endpoint and states "the value field contains the
+# digest not the actual secret" and "The Supabase management API only returns SHA-256 hashes of secret values", and
+# detects drift by comparing that value with hex(sha256(plaintext)); also supabase.com/docs/guides/deployment/terraform/
+# reference (secret_digests). This runner looks at NAMES; the only use of a value is a constant-time comparison of the
+# two expected digests below, and a value that is not a 64-hex digest is never compared. No value or digest is ever
+# printed, stored in evidence or returned; every value received is put on the evidence never-write list.
+MGMT_API_HOST = "api.supabase.com"
+MGMT_MAX_BYTES = 1_000_000
+SWITCH_SECRET = "ANALYTICS_INGEST_ENABLED"                   # receiver accepts events only when this is exactly "true"
+ANALYTICS_SECRETS_REQUIRED = ("ANALYTICS_ENV", "ANALYTICS_ALLOWED_ORIGINS")
+ANALYTICS_SECRETS_MUST_BE_ABSENT = (SWITCH_SECRET, "ANALYTICS_ADDRESS_SOURCE")   # revision 11 T7: both unset
+DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
+def mgmt_secrets_path(ref):
+    if not REF_RE.match(ref or "") or ref == PRODUCTION_REF:
+        raise Refused("the function-settings check was asked for an invalid or PRODUCTION project")
+    return f"/v1/projects/{ref}/secrets"
+
+
+def mgmt_fetch(ref, token, timeout=20.0):
+    """One GET to https://api.supabase.com/v1/projects/<ref>/secrets. Certificate chain and hostname verified against
+    the system trust store; no redirect is followed. Returns (status, body bytes, at most MGMT_MAX_BYTES + 1)."""
+    import http.client
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    conn = http.client.HTTPSConnection(MGMT_API_HOST, 443, timeout=timeout, context=ctx)
+    try:
+        conn.request("GET", mgmt_secrets_path(ref), headers={
+            "Authorization": "Bearer " + token, "Accept": "application/json",
+            "User-Agent": "gearhead-labs-staging-hosted-verification/R2"})
+        resp = conn.getresponse()
+        return resp.status, resp.read(MGMT_MAX_BYTES + 1)
+    finally:
+        conn.close()
+
+
+def read_switch_config(ref, token, origin, ev, fetch=None):
+    """Reads the TEST project's function settings and returns an evidence record with NAMES and yes/no results only.
+    Raises Refused when the settings cannot be read (no token, network error, refused token, unexpected answer);
+    a readable but unexpected configuration is returned with configuration_as_expected False and the reasons."""
+    if not token:
+        raise Refused("Environment secret SUPABASE_ACCESS_TOKEN is not set: the receiver's switch cannot be verified OFF")
+    if any(c.isspace() for c in token):
+        raise Refused("SUPABASE_ACCESS_TOKEN is malformed (contains whitespace): the receiver's switch cannot be verified OFF")
+    path = mgmt_secrets_path(ref)
+    endpoint = f"GET https://{MGMT_API_HOST}{path}"
+    try:
+        status, body = (fetch or mgmt_fetch)(ref, token)
+    except Refused:
+        raise
+    except Exception as e:  # the type only: a message could carry request details
+        raise Refused(f"the Supabase Management API could not be reached ({type(e).__name__}): the receiver's switch "
+                      "cannot be verified OFF")
+    if status in (401, 403):
+        raise Refused(f"the Supabase Management API refused SUPABASE_ACCESS_TOKEN (HTTP {status}): it needs the "
+                      f"'Edge Function Secrets: Read' permission on project {ref}")
+    if status != 200:
+        raise Refused(f"the Supabase Management API answered HTTP {status} to {endpoint}: the receiver's switch cannot be "
+                      "verified OFF")
+    if len(body) > MGMT_MAX_BYTES:
+        raise Refused("the Management API answer is too large: the receiver's switch cannot be verified OFF")
+    try:
+        items = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise Refused("the Management API answer is not JSON: the receiver's switch cannot be verified OFF")
+    if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
+        raise Refused("the Management API answer is not a list of named secrets: the receiver's switch cannot be verified OFF")
+    ev.forbid([x.get("value") for x in items])           # before any further check, so nothing received can be written
+    if not all(isinstance(x.get("name"), str) and x["name"] and isinstance(x.get("value"), str) for x in items):
+        raise Refused("the Management API answer does not match its documented schema (every secret needs a string name "
+                      "and value): the receiver's switch cannot be verified OFF")
+    names = [x["name"] for x in items]
+    by_name = {}
+    for x in items:
+        by_name.setdefault(x["name"], []).append(x.get("value"))
+    analytics = sorted(n for n in names if n.upper().startswith("ANALYTICS_"))
+    problems = []
+    dupes = sorted({n for n in analytics if len(by_name[n]) > 1})
+    if dupes:
+        problems.append("duplicate setting names: " + ", ".join(dupes))
+    present = {n.upper() for n in names}
+    checks = {}
+    for n in ANALYTICS_SECRETS_MUST_BE_ABSENT:
+        checks[f"{n} absent"] = n not in present             # case-insensitive: any spelling counts as present
+        if n in present:
+            problems.append(f"{n} is set")
+    expected_digest = {"ANALYTICS_ENV": sha256_hex(b"test"),
+                       "ANALYTICS_ALLOWED_ORIGINS": sha256_hex((origin or "").encode("utf-8"))}
+    for n in ANALYTICS_SECRETS_REQUIRED:
+        vals = by_name.get(n, [])
+        if not vals:
+            checks[f"{n} present"] = False
+            problems.append(f"{n} is not set")
+            continue
+        checks[f"{n} present"] = True
+        v = vals[0]
+        if not (isinstance(v, str) and DIGEST_RE.fullmatch(v)):
+            checks[f"{n} digest matches"] = False
+            problems.append(f"the API did not return a SHA-256 digest for {n} (nothing compared or recorded)")
+        else:
+            ok = hmac.compare_digest(v, expected_digest[n])
+            checks[f"{n} digest matches"] = ok
+            if not ok:
+                problems.append("ANALYTICS_ENV is not exactly 'test'" if n == "ANALYTICS_ENV" else
+                                "ANALYTICS_ALLOWED_ORIGINS is not exactly ANALYTICS_TEST_ORIGIN")
+    known = set(ANALYTICS_SECRETS_REQUIRED) | set(ANALYTICS_SECRETS_MUST_BE_ABSENT)
+    other = [n for n in analytics if n not in known and n.upper() not in ANALYTICS_SECRETS_MUST_BE_ABSENT]
+    if other:
+        problems.append("unexpected analytics setting names: " + ", ".join(other))
+    del items, by_name
+    rec = {"at": iso(), "endpoint": endpoint, "http_status": status, "secret_count": len(names),
+           "analytics_secret_names": analytics, "checks": checks, "switch_off": SWITCH_SECRET not in present,
+           "configuration_as_expected": not problems, "problems": problems, "values_recorded": False}
+    ev.step("function_settings_read", endpoint=endpoint, analytics_secret_names=analytics,
+            switch_off=rec["switch_off"], configuration_as_expected=rec["configuration_as_expected"])
+    return rec
+
+
 # ---------------------------------------------------------------- database (psycopg 3)
 class DB:
     """One session. ro() runs a query in a READ ONLY transaction; write() is used only for the two rollup calls."""
@@ -696,10 +845,12 @@ def classify_window(w, expected_delta, expected_rows):
 
 # ---------------------------------------------------------------- suites
 class Ctx:
-    def __init__(self, suite, run_id, origin, target, ev, db=None, db_url=None, ca_file=None, connect_fn=None):
+    def __init__(self, suite, run_id, origin, target, ev, db=None, db_url=None, ca_file=None, connect_fn=None,
+                 switch_reader=None):
         self.suite, self.run_id, self.origin, self.target, self.ev = suite, run_id, origin, target, ev
         self.db, self.db_url, self.ca_file = db, db_url, ca_file
         self.connect_fn = connect_fn
+        self.switch_reader = switch_reader      # R2: () -> read_switch_config(...) record; raises Refused if unreadable
         self.ids = Ids(suite, run_id)
 
 
@@ -1389,7 +1540,69 @@ def suite_p4(ctx, duration_s=P4_DURATION_S, pace=None):
     return "PASS" if all(checks.values()) and not stopped else "FAIL"
 
 
-SUITE_FN = {"P1-P2": suite_p1p2, "D1": suite_d1, "D3": suite_d3, "D4": suite_d4, "D2": suite_d2, "P3": suite_p3, "P4": suite_p4}
+def table_totals(db):
+    r = db.ro("""SELECT (SELECT count(*) FROM public.analytics_events), (SELECT count(*) FROM public.analytics_ingest_stats),
+                        (SELECT coalesce(sum(n), 0) FROM public.analytics_ingest_stats)""")[0]
+    return {"analytics_events_rows": int(r[0]), "analytics_ingest_stats_rows": int(r[1]),
+            "analytics_ingest_stats_sum_n": int(r[2])}
+
+
+def suite_r2(ctx):
+    """Revision 11 R2 / A14 (and R4 at close): one synthetic TEST batch to the receiver while its switch is OFF.
+    1. Function settings read from the Management API: refused (nothing sent) unless ANALYTICS_INGEST_ENABLED is absent,
+       ANALYTICS_ADDRESS_SOURCE is absent, ANALYTICS_ENV is 'test' and ANALYTICS_ALLOWED_ORIGINS is the TEST origin.
+    2. Whole-table totals, then one evidence window (snapshots immediately before and after) around exactly one POST.
+    3. Totals again, then the settings re-read. PASS needs: 204, no row, no statistics change in any environment, no
+       other traffic, unchanged totals, and the switch still verified OFF afterwards. The 204 alone is not evidence."""
+    ev, i = ctx.ev, ctx.ids
+    if ctx.switch_reader is None:
+        raise Refused("R2 needs the function-settings check (Management API), and none is configured: nothing was sent")
+    before_cfg = ctx.switch_reader()
+    if not before_cfg["configuration_as_expected"]:
+        ev.doc["results"] = {"R2": {"switch_check_before": before_cfg}}
+        raise Refused("the receiver's switch-off configuration was not confirmed before the request ("
+                      + "; ".join(before_cfg["problems"]) + "): nothing was sent")
+    eid = i.make("event", 1)
+    e = event(eid, i.make("vid", 1), i.make("sid", 1), 0, "hosted-verification/r2", i.make("pv", 1))
+    body = batch_bytes([e])
+    ev.step("r2_planned", synthetic_event_id=eid, body_bytes=len(body))
+    totals_before = table_totals(ctx.db)
+    w = window(ctx, "R2", [eid], 1, lambda: http_request(
+        ctx.target, ev, "R2", "POST", ctx.target.receiver_path(), std_headers(ctx.origin, ctx.run_id), body))
+    totals_after = table_totals(ctx.db) if "http" in w else None
+    try:
+        after_cfg = ctx.switch_reader() if "http" in w else None
+    except Refused as x:
+        after_cfg = {"at": iso(), "error": str(x), "switch_off": None, "configuration_as_expected": False}
+    w["body_bytes"] = len(body)
+    w["expected"] = {"http": 204, "rows": 0, "stats_delta": "no change at all", "table_totals": "unchanged"}
+    w["result"] = classify_window(w, {}, {eid: 0})
+    w["table_totals"] = {"before": totals_before, "after": totals_after}
+    ev.doc["results"] = {"R2": {"synthetic_event_id": eid, "request": w, "switch_check_before": before_cfg,
+                                "switch_check_after": after_cfg}}
+    ev.limitation("R2 function log: this workflow's token reads function-secret names only, not logs. Revision 11's "
+                  "function-log evidence for this window (the line 'analytics-ingest: disabled') must be read separately "
+                  "(dashboard or connector), for the window between the two snapshots.")
+    if "http" not in w:
+        return "INCONCLUSIVE: " + w.get("outcome", "not run")
+    if w["after"]["rows"].get(eid):
+        return "FAIL: the synthetic batch was stored - the receiver accepted it although its switch was verified OFF"
+    if after_cfg.get("switch_off") is False:
+        return "FAIL: ANALYTICS_INGEST_ENABLED was set when the settings were re-read after the request"
+    if w["result"].startswith("differs"):
+        return "FAIL: " + w["result"]
+    if w["result"] != "as expected":
+        return "INCONCLUSIVE: " + w["result"]
+    if totals_before != totals_after or w["new_rows_in_window"] or w["stats_delta_all"]:
+        return "INCONCLUSIVE: the analytics tables changed during the window (another source)"
+    if not after_cfg.get("configuration_as_expected"):
+        return ("INCONCLUSIVE: the switch-off configuration could not be confirmed after the request ("
+                + (after_cfg.get("error") or "; ".join(after_cfg.get("problems", []))) + ")")
+    return "PASS"
+
+
+SUITE_FN = {"P1-P2": suite_p1p2, "D1": suite_d1, "D3": suite_d3, "D4": suite_d4, "D2": suite_d2, "P3": suite_p3, "P4": suite_p4,
+            "R2": suite_r2}
 
 
 def run_suite(ctx):
@@ -1415,7 +1628,7 @@ def main(env=None):
                    "run_url": env.get("HV_RUN_URL"), "commit": env.get("GITHUB_SHA"), "repository": env.get("GITHUB_REPOSITORY"),
                    "test_project_ref": env.get("EXPECTED_TEST_REF"), "approval_gate": env.get("HV_APPROVAL_RESULT"),
                    "tls_database": env.get("HV_TLS_RESULT"), "origin": env.get("ANALYTICS_TEST_ORIGIN")})
-    forbidden = [env.get("HV_DB_URL", "")]
+    forbidden = [env.get("HV_DB_URL", ""), env.get("SUPABASE_ACCESS_TOKEN", "")]
     m = re.match(r"^postgres(?:ql)?://[^:/@]+:([^@]+)@", env.get("HV_DB_URL", ""))
     if m:
         from urllib.parse import unquote
@@ -1429,6 +1642,12 @@ def main(env=None):
         ref = check_ref(env.get("EXPECTED_TEST_REF", ""), env.get("CONFIRM_REF", ""))
         origin = check_origin(env.get("ANALYTICS_TEST_ORIGIN", ""), ref) if suite != "P1-P2" else None
         check_prerequisites(suite, env)
+        switch_reader = None
+        if suite in SWITCH_OFF_SUITES:
+            token = env.get("SUPABASE_ACCESS_TOKEN", "")
+            if not token:
+                raise Refused("Environment secret SUPABASE_ACCESS_TOKEN is not set: the receiver's switch cannot be verified OFF")
+            switch_reader = lambda: read_switch_config(ref, token, origin, ev)  # noqa: E731
         ca = env.get("HV_CA_FILE", "")
         if not ca or not os.path.isfile(ca):
             raise Refused("the pinned root certificate file is missing")
@@ -1440,7 +1659,8 @@ def main(env=None):
         conn = connect(env["HV_DB_URL"], f"gh-hosted-verification-{suite}")
         assert_tls(conn, ca)
         ev.step("database_connected", tls="verify-full against the pinned Supabase roots")
-        ctx = Ctx(suite, env["GITHUB_RUN_ID"], origin, target, ev, DB(conn, ev, "main"), env["HV_DB_URL"], ca, connect)
+        ctx = Ctx(suite, env["GITHUB_RUN_ID"], origin, target, ev, DB(conn, ev, "main"), env["HV_DB_URL"], ca, connect,
+                  switch_reader=switch_reader)
         verdict = run_suite(ctx)
         code = 0 if verdict == "PASS" else 2
     except Refused as e:
