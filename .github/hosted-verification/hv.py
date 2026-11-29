@@ -517,9 +517,10 @@ def std_headers(origin, run_id, content=True):
 # ---------------------------------------------------------------- function settings (R2): Management API, read-only
 # The deployed receiver reads its settings from the project's Edge Function secrets. GET /v1/projects/<ref>/secrets
 # (Management API "List all secrets"; fine-grained permission edge_functions_secrets_read, shown as "Edge Function
-# Secrets: Read") returns EVERY secret of the project, Supabase's own SUPABASE_* ones included, as an array of
+# Secrets: Read") returns an array of the user-defined Edge Function secrets exposed by that endpoint, each with
 # {name: string, value: string, updated_at?: string} (name and value required: supabase.com/docs/reference/api/
-# v1-list-all-secrets). `value` is NOT the plaintext: it is the lowercase hex SHA-256 digest of the plaintext. Evidence:
+# v1-list-all-secrets). Supabase-injected SUPABASE_* variables are a separate reserved category; whether this endpoint
+# lists them is not documented. `value` is NOT the plaintext: it is the lowercase hex SHA-256 digest. Evidence:
 # Supabase's own Terraform provider (github.com/supabase/terraform-provider-supabase, internal/provider/
 # edge_function_secrets_resource.go at b7a7964), which reads this endpoint and states "the value field contains the
 # digest not the actual secret" and "The Supabase management API only returns SHA-256 hashes of secret values", and
