@@ -90,17 +90,37 @@ Revision 11 step 5: one synthetic TEST batch to the receiver while `ANALYTICS_IN
 no change to `analytics_events` or `analytics_ingest_stats` ("The 204 is not evidence by itself"). Step 8 (R4) repeats
 it at close with a new run-unique event ID, which here is simply a new R2 run.
 
-**Environment secret** (in `staging-db`, created by the owner): `SUPABASE_ACCESS_TOKEN`, a **scoped** Supabase access
-token limited to the staging project with only **Edge Function Secrets: Read** (fine-grained permission
-`edge_functions_secrets_read`). It reaches only the run step, only when the suite is R2, and only the runner reads it.
-It is added to the runner's never-write list and is never printed.
+**Environment secret** `SUPABASE_ACCESS_TOKEN`, in `staging-db`. The three parts are kept apart:
 
-**What that token can access.** Per Supabase's permission table (docs/guides/platform/personal-access-tokens), Edge
-Function Secrets: Read unlocks one Management API endpoint, "List all secrets", for the projects the token is scoped to.
-It cannot create, change or delete secrets (that is Read-write), or read logs, functions or the database. Created as
-described (scoped to the staging project only), it reaches no other project; the runner cannot verify a token's scope
-itself, and in any case builds every request for the verified staging ref and refuses production's. Through that endpoint it sees the **name and SHA-256 digest of every Edge Function secret of the
-staging project**, including Supabase's own `SUPABASE_*` secrets. It does not see plaintext values (below).
+- **What the owner must configure:** a scoped Supabase access token, limited to the staging project
+  `npizzzfvbtrlpnxfhqks` only, with only **Edge Function Secrets: Read** (fine-grained permission
+  `edge_functions_secrets_read`). Never a classic token, which carries the account's full access to every project.
+- **What the workflow and runner check:**
+  - the secret is present; R2 refuses without it;
+  - it reaches only the run step, only when the suite is R2, and only the runner reads it;
+  - it is never printed and is on the evidence never-write list;
+  - every request is built for the verified staging ref, and production's ref is refused;
+  - an HTTP 401 or 403 from the API refuses the run.
+- **What the runner cannot verify:** the token's actual project scope and permissions. Supabase does not report them to
+  the runner, so a broader token would still work. Limiting it is the owner's responsibility.
+
+**What that token can access, if configured as required.** Per Supabase's permission table
+(docs/guides/platform/personal-access-tokens), Edge Function Secrets: Read unlocks one Management API endpoint, "List
+all secrets", for the projects the token is scoped to. It cannot create, change or delete secrets (that is Read-write),
+or read logs, functions or the database. Through that endpoint it sees the **name and SHA-256 digest of each secret
+the endpoint returns for the staging project**: the user-defined Edge Function secrets, such as `ANALYTICS_ENV`. It
+does not see plaintext values (below).
+
+**User-defined secrets and Supabase's injected `SUPABASE_*` variables are different things:**
+- Supabase injects default variables into every Edge Function (`SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+  `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` and others; supabase.com/docs/guides/functions/secrets). The owner
+  does not create them.
+- Supabase's Terraform provider documents the `SUPABASE_` prefix as reserved: such names "cannot be created, updated,
+  or deleted via the management API", and the provider filters any of them out of its reads and imports.
+- Whether this endpoint lists any of the injected defaults, and what their `value` field would hold, is **not
+  documented**. This README makes no claim either way.
+- The runner does not depend on it: it records only `ANALYTICS_*` names plus a count of all names, and puts every value
+  it receives, whatever the name, on its never-write list.
 
 **Endpoint and verified response.** `GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets`, certificate and
 hostname verified, no redirects. The response is an array of `{name, value, updated_at}`:
@@ -115,8 +135,8 @@ hostname verified, no redirects. The response is an array of `{name, value, upda
 
   Supabase's Terraform reference on supabase.com (`secret_digests`) describes the same comparison.
 
-**What the runner receives and does.** In memory only: the token from its environment, and the response, meaning names,
-digests and timestamps for every secret. It:
+**What the runner receives and does.** In memory only: the token from its environment, and the response, meaning the
+name, digest and timestamp of every secret the endpoint returns. It:
 - refuses an answer that does not match the documented schema (every item needs a string `name` and `value`);
 - records setting **names only** (the `ANALYTICS_*` names and a count of the others) and yes/no results. No value,
   digest or timestamp is printed, logged or written;
