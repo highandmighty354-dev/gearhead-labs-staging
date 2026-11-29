@@ -248,7 +248,8 @@ jobs:
       - name: Run suite ${{ inputs.suite }} (the only step that receives the password)
         env:
           DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
-          # R2 only: staging-scoped Supabase token with 'Edge Function Secrets: Read' (empty for every other suite).
+          # R2 only: owner-configured token intended to be staging-project-scoped with 'Edge Function Secrets: Read'.
+          # The runner cannot verify the token's actual project scope or permissions (empty for every other suite).
           # Read by the runner for one GET of the secret list (names and SHA-256 digests) before and after R2's
           # request; the token and every value received are never printed or stored.
           SUPABASE_ACCESS_TOKEN: ${{ inputs.suite == 'R2' && secrets.SUPABASE_ACCESS_TOKEN || '' }}
