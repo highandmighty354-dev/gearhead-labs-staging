@@ -23,8 +23,8 @@ configures or opens anything.
    - repeats every check above;
    - installs the hash-pinned `psycopg`;
    - re-checks TLS;
-   - in the **one step that receives the password**, builds the masked `verify-full` connection string exactly as the
-     migration workflow does and runs the selected suite.
+   - in the **one step that receives the password** (and, for R2 only, `SUPABASE_ACCESS_TOKEN`), builds the masked
+     `verify-full` connection string exactly as the migration workflow does and runs the selected suite.
 3. **Evidence** is uploaded as the run's artifact (always, also after a refusal). It holds two files:
    - one timestamped JSON evidence file;
    - one raw client log (sizes and timings only).
@@ -59,6 +59,7 @@ PASS shows red, so its verdict gets read.
 | D2 | A7, A8 | Two windows:<br>• **O**: 10,485,760 B, chunked, 64 KB every 100 ms, 30 s after the response<br>• **C**: 4,096 B with its true length | none |
 | P3 | A7, A8 | • Session A: `analytics_rollup(today)`, holds the lock<br>• L1 sent through the receiver during the hold<br>• a monitor session watches `pg_locks`; A keeps the lock at least 1.5 s after the identified ingest is seen waiting, then commits<br>• then `analytics_rollup_pending()` | `analytics_rollup(today)`, `analytics_rollup_pending()` |
 | P4 | A7, A8 | About 20 minutes, 250 events in 63 requests (about 3 a minute), repeats included<br>• `cron.job_run_details` for the window<br>• final pending rollup | `analytics_rollup_pending()` |
+| R2 | A7 receiver; A8 window **not** open; `SUPABASE_ACCESS_TOKEN` | Revision 11 **R2 / A14** (also used for **R4** at close), see "R2: switch-off verification" below:<br>• function settings read from the Supabase Management API: refused, with nothing sent, unless the switch is absent<br>• exactly one synthetic TEST batch in its own window (headroom, before/after snapshots, event-ID check, statistics delta in every environment, whole-table totals)<br>• settings re-read afterwards | none |
 
 Every event goes through the HTTP receiver. The runner never inserts into an analytics table. P3 sends L1 only through the
 real HTTP receiver, as revision 11 requires; there is no direct `analytics_ingest()` alternative, because one would hide a
@@ -73,8 +74,8 @@ receiver problem.
 | `HV_RECEIVER_STATUS` | exactly `deployed-under-A7` | after the A7 deploy |
 | `HV_TEST_WINDOW` | exactly `open-under-A8` | after A8 opens the window; clear it at A11 close |
 
-These are **attestations**: the workflow cannot read function settings or the deployed source, because it has no
-Supabase access token.
+These are **attestations**: for D1–P4 the workflow cannot read function settings or the deployed source. R2 is the
+exception for the switch (next section): it reads the function settings itself and does not trust a variable for them.
 
 After approval, it checks what it can:
 - **Receiver:** an `OPTIONS` preflight must answer 204 and allow the TEST origin. This happens before the kill switch,
@@ -83,10 +84,44 @@ After approval, it checks what it can:
 - **Window:** cannot be checked without an ingest. If B8192 returns 204 with no effect, D4 stops and reports "not
   determined (the switch may be off)".
 
+## R2: switch-off verification (revision 11 R2 / A14, and R4)
+
+Revision 11 step 5: one synthetic TEST batch to the receiver while `ANALYTICS_INGEST_ENABLED` is unset; expected 204 and
+no change to `analytics_events` or `analytics_ingest_stats` ("The 204 is not evidence by itself"). Step 8 (R4) repeats
+it at close with a new run-unique event ID, which here is simply a new R2 run.
+
+**Environment secret** (in `staging-db`, created by the owner): `SUPABASE_ACCESS_TOKEN`, a **scoped** Supabase access
+token limited to the staging project with only **Edge Function Secrets: Read**. It reaches only the run step, only when
+the suite is R2, and only the runner reads it. It is added to the runner's never-write list and is never printed.
+
+**Endpoint:** `GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets` (Management API "List all secrets"), certificate
+and hostname verified, no redirects. The answer is a list of `{name, value}`, where `value` is the SHA-256 digest that the
+dashboard and the Supabase CLI show as "DIGEST". The runner:
+- records setting **names only** (the `ANALYTICS_*` names and a count of the others) and yes/no results;
+- compares two digests in constant time, never records them: `ANALYTICS_ENV` must be SHA-256(`test`) and
+  `ANALYTICS_ALLOWED_ORIGINS` must be SHA-256(`ANALYTICS_TEST_ORIGIN`). A value that is not a 64-hex digest is not
+  compared and counts as unverified;
+- registers every returned value on its never-write list, so evidence containing one is refused, not written.
+
+**Order and verdict:**
+1. Settings read. **Refused, nothing sent**, if the token is missing or rejected, the API cannot be reached or answers
+   anything unexpected, or the configuration differs from revision 11 T7: `ANALYTICS_INGEST_ENABLED` present (any
+   spelling), `ANALYTICS_ADDRESS_SOURCE` present, `ANALYTICS_ENV` or `ANALYTICS_ALLOWED_ORIGINS` missing or not the
+   expected digest, any other `ANALYTICS_*` name, or a duplicate name.
+2. Whole-table totals, then one evidence window around exactly one POST (no `OPTIONS` preflight: R2 sends one request).
+3. Totals again, then the settings re-read.
+
+**PASS** needs all of: HTTP 204; no row for the event ID; no new row at all; no statistics change in any environment;
+unchanged totals; the switch still verified OFF afterwards. A stored row or the switch found set afterwards is **FAIL**;
+another traffic source, a rate limit, or a failed re-read is **INCONCLUSIVE**. Never a pass by default.
+
+**Not covered:** the token cannot read function logs. Revision 11's function-log evidence for the window
+(`analytics-ingest: disabled`) is read separately (dashboard or connector) and reported with the run.
+
 ## Synthetic IDs (T10)
 
 Fixed format: `0a000000-<suite>-4<seq>-8<kind>-<run id as 12 hex digits>`.
-- Suite codes: P1-P2 `0012`, D1 `00d1`, D3 `00d3`, D4 `00d4`, D2 `00d2`, P3 `00f3`, P4 `00f4`.
+- Suite codes: P1-P2 `0012`, D1 `00d1`, D3 `00d3`, D4 `00d4`, D2 `00d2`, P3 `00f3`, P4 `00f4`, R2 `00a2`.
 - Kinds: event 0, vid 1, sid 2, pv 3.
 
 The run ID makes every ID unique to the run, and re-runs are refused. Every window also checks that its IDs do not

@@ -10,7 +10,7 @@ set -euo pipefail
 LC_ALL=C; export LC_ALL
 fail() { echo "::error::$*" >&2; echo "HARD FAIL: $*" >&2; exit 1; }
 
-HV_SUITES="P1-P2 D1 D3 D4 D2 P3 P4"
+HV_SUITES="P1-P2 D1 D3 D4 D2 P3 P4 R2"
 
 # --- A. How this run was started, and what was chosen -------------------------------------------
 check_context() {
@@ -18,7 +18,7 @@ check_context() {
   [ "${REPO:-}" = "$STAGING_REPOSITORY" ] || fail "running in '${REPO:-?}', not $STAGING_REPOSITORY"
   [ "${GIT_REF:-}" = refs/heads/main ] || fail "started from '${GIT_REF:-?}', not refs/heads/main"
   [ "${RUN_ATTEMPT:-}" = 1 ] || fail "this is re-run attempt ${RUN_ATTEMPT:-?}; re-runs are refused - start a new run (new IDs, new approval)"
-  case "${SUITE:-}" in P1-P2|D1|D3|D4|D2|P3|P4) ;; *) fail "test suite must be exactly one of: $HV_SUITES (got '${SUITE:-}')" ;; esac
+  case "${SUITE:-}" in P1-P2|D1|D3|D4|D2|P3|P4|R2) ;; *) fail "test suite must be exactly one of: $HV_SUITES (got '${SUITE:-}')" ;; esac
 }
 
 # --- B. The TEST website origin (owner's decision; never invented here) -------------------------------
@@ -39,6 +39,8 @@ check_origin() {
 # --- C. Prerequisites that separate approvals must have completed (owner-set repository variables) ----
 # D1, D3: HV_PROBE_STATUS=deployed-under-A9.  D4, D2, P3, P4: HV_RECEIVER_STATUS=deployed-under-A7 and
 # HV_TEST_WINDOW=open-under-A8. Exact values only; anything else refuses the suite before any request.
+# R2 (revision 11 R2/A14, and R4 at close): HV_RECEIVER_STATUS=deployed-under-A7 and HV_TEST_WINDOW NOT set. The switch
+# itself is not trusted to a variable: the runner reads the function settings from the Supabase Management API.
 check_prerequisites() {
   case "${SUITE:-}" in
     P1-P2) echo "Prerequisites: none for P1-P2 (read-only database checks)" ;;
@@ -52,6 +54,12 @@ check_prerequisites() {
       [ "${HV_TEST_WINDOW:-}" = open-under-A8 ] \
         || fail "$SUITE needs the test window opened under A8 (variable HV_TEST_WINDOW must be exactly open-under-A8)"
       echo "Prerequisites: receiver attested deployed under A7; test window attested open under A8" ;;
+    R2)
+      [ "${HV_RECEIVER_STATUS:-}" = deployed-under-A7 ] \
+        || fail "$SUITE needs the real receiver deployed under A7 (variable HV_RECEIVER_STATUS must be exactly deployed-under-A7)"
+      [ -z "${HV_TEST_WINDOW:-}" ] \
+        || fail "$SUITE verifies the receiver's switch is OFF, but variable HV_TEST_WINDOW is set: clear it (A11 close) first"
+      echo "Prerequisites: receiver attested deployed under A7; test window not attested open (the runner reads the switch itself from the Supabase Management API)" ;;
     *) fail "unknown suite '${SUITE:-}'" ;;
   esac
 }

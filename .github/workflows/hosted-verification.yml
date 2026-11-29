@@ -1,11 +1,13 @@
 # Gearhead Labs STAGING - hosted verification (A4 of the hosted TEST verification procedure, revision 10)
 # File: .github/workflows/hosted-verification.yml in highandmighty354-dev/gearhead-labs-staging ONLY.
 #
-# What this workflow can do: run ONE selected Revision 10 test suite (P1-P2, D1, D3, D4, D2, P3 or P4) against the ONE
-# staging (TEST) project named in this repository's settings, after you approve the run, and keep the evidence as a
-# downloadable artifact. HTTP requests go only to https://<TEST_REF>.supabase.co/functions/v1/(analytics-ingest |
-# b1-chunk-probe); database connections go only to the staging Session pooler, with verify-full TLS against the
-# pinned Supabase roots. Runner: .github/hosted-verification/hv.py (see the README next to it).
+# What this workflow can do: run ONE selected Revision 10 test suite (P1-P2, D1, D3, D4, D2, P3 or P4), or Revision 11's
+# R2 switch-off check (A14; also used for R4), against the ONE staging (TEST) project named in this repository's
+# settings, after you approve the run, and keep the evidence as a downloadable artifact. HTTP requests go only to
+# https://<TEST_REF>.supabase.co/functions/v1/(analytics-ingest | b1-chunk-probe), plus, for R2 only, one read-only
+# GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets before and after its request (secret names only);
+# database connections go only to the staging Session pooler, with verify-full TLS against the pinned Supabase roots.
+# Runner: .github/hosted-verification/hv.py (see the README next to it).
 # What it cannot do: start on its own (manual start only), run more than one suite, deploy or configure anything,
 # change function settings, use a service-role key, insert into analytics tables directly, or reach production
 # (production's ref is refused everywhere and production's password is not in this repository).
@@ -24,9 +26,9 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "The ONE Revision 10 test suite to run. P1-P2 is read-only. D1/D3 need the A9 probe. D4, D2, P3, P4 need the A7 receiver and the A8 test window."
+        description: "The ONE test suite to run. P1-P2 is read-only. D1/D3 need the A9 probe. D4, D2, P3, P4 need the A7 receiver and the A8 test window. R2 (Revision 11 A14) needs the A7 receiver with the switch OFF, verified from Supabase."
         type: choice
-        options: ["P1-P2", "D1", "D3", "D4", "D2", "P3", "P4"]
+        options: ["P1-P2", "D1", "D3", "D4", "D2", "P3", "P4", "R2"]
         required: true
       confirm_project_ref:
         description: "Type the STAGING project ref exactly (20 lowercase letters/digits). Production's ref is always refused."
@@ -245,9 +247,17 @@ jobs:
       - name: Run suite ${{ inputs.suite }} (the only step that receives the password)
         env:
           DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
+          # R2 only: staging-scoped Supabase token with 'Edge Function Secrets: Read' (empty for every other suite).
+          # Read by the runner for one GET of the secret list before and after R2's request; never printed or stored.
+          SUPABASE_ACCESS_TOKEN: ${{ inputs.suite == 'R2' && secrets.SUPABASE_ACCESS_TOKEN || '' }}
         run: |
           . .github/hosted-verification/checks.sh
           [ -n "${DB_PASSWORD:-}" ] || fail "Environment secret STAGING_DB_PASSWORD is not set"
+          if [ "$SUITE" = R2 ]; then
+            [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || fail "Environment secret SUPABASE_ACCESS_TOKEN is not set: R2 cannot verify the switch is OFF"
+          else
+            unset SUPABASE_ACCESS_TOKEN
+          fi
           CA_FILE="$RUNNER_TEMP/db-ca.pem"
           write_ca "$CA_FILE"
           # Connection string, built here only and masked before anything else is printed (same construction and checks
@@ -267,7 +277,7 @@ jobs:
             HV_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             HV_APPROVAL_RESULT="$(cat "$RUNNER_TEMP/approval.txt")" HV_TLS_RESULT="$(tail -1 "$RUNNER_TEMP/tls.txt")" \
             "$RUNNER_TEMP/venv/bin/python" -I .github/hosted-verification/hv.py > "$RUNNER_TEMP/runner.out" 2>&1 || rc=$?
-          unset DB_URL
+          unset DB_URL SUPABASE_ACCESS_TOKEN
           cat "$RUNNER_TEMP/runner.out"
           {
             echo "### Suite $SUITE - staging project \`$EXPECTED_TEST_REF\`"

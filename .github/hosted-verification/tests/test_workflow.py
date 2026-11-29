@@ -32,7 +32,7 @@ class Workflow(unittest.TestCase):
         inp = self.wf[True]["workflow_dispatch"]["inputs"]
         self.assertEqual(sorted(inp), ["confirm_project_ref", "suite"])
         self.assertEqual(inp["suite"]["type"], "choice")
-        self.assertEqual(inp["suite"]["options"], ["P1-P2", "D1", "D3", "D4", "D2", "P3", "P4"])
+        self.assertEqual(inp["suite"]["options"], ["P1-P2", "D1", "D3", "D4", "D2", "P3", "P4", "R2"])
         self.assertTrue(inp["suite"]["required"] and inp["confirm_project_ref"]["required"])
         self.assertNotIn("default", inp["confirm_project_ref"])
 
@@ -51,13 +51,34 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.jobs["verify"]["needs"], "preflight")
         secret_steps = [(job, s.get("name")) for job in self.jobs for s in self.steps(job) if "secrets." in yaml.safe_dump(s)]
         self.assertEqual(secret_steps, [("verify", "Run suite ${{ inputs.suite }} (the only step that receives the password)")])
-        self.assertEqual(self.text.count("secrets."), 1)
+        self.assertEqual(self.text.count("secrets."), 2, "the database password, and the R2-only Supabase token")
+        self.assertEqual(sorted(re.findall(r"secrets\.(\w+)", self.text)), ["STAGING_DB_PASSWORD", "SUPABASE_ACCESS_TOKEN"])
         self.assertNotRegex(self.text, r"(?i)service_role|SERVICE_ROLE_KEY|apikey")
+
+    def test_supabase_token_reaches_r2_only(self):
+        run_step = [s for s in self.steps("verify") if s.get("name", "").startswith("Run suite")][0]
+        self.assertEqual(run_step["env"]["SUPABASE_ACCESS_TOKEN"],
+                         "${{ inputs.suite == 'R2' && secrets.SUPABASE_ACCESS_TOKEN || '' }}",
+                         "empty for every suite except R2")
+        run = run_step["run"]
+        self.assertIn('[ -n "${SUPABASE_ACCESS_TOKEN:-}" ] || fail', run, "R2 refuses without the token")
+        self.assertIn("unset SUPABASE_ACCESS_TOKEN\n", run, "other suites never carry it into the runner")
+        self.assertIn("unset DB_URL SUPABASE_ACCESS_TOKEN", run, "dropped right after the runner")
+        self.assertLess(run.index('[ -n "${SUPABASE_ACCESS_TOKEN:-}" ]'), run.index("hv.py"))
+        uses = re.findall(r"[^\n]*SUPABASE_ACCESS_TOKEN[^\n]*", run)
+        self.assertEqual(len(uses), 3, uses)
+        for line in uses:
+            self.assertNotRegex(line, r"echo|printf|tee|>>|GITHUB_STEP_SUMMARY|cat ", "never printed or written")
+        for job in self.jobs:
+            for s in self.steps(job):
+                if s is not run_step:
+                    self.assertNotIn("SUPABASE_ACCESS_TOKEN", yaml.safe_dump(s), f"{job}/{s.get('name')}")
 
     def test_no_request_before_approval(self):
         pre = yaml.safe_dump(self.jobs["preflight"])
         self.assertNotIn("hv.py", pre, "the runner never runs in preflight")
         self.assertNotRegex(pre, r"supabase\.co|functions/v1", "preflight never contacts the TEST project's HTTP endpoints")
+        self.assertNotIn("api.supabase.com", pre, "preflight never contacts the Management API")
         runner_steps = [(job, s["name"]) for job in self.jobs for s in self.steps(job) if "hv.py" in s.get("run", "")]
         self.assertEqual(runner_steps, [("verify", "Run suite ${{ inputs.suite }} (the only step that receives the password)")])
         names = [s.get("name", "") for s in self.steps("verify")]
