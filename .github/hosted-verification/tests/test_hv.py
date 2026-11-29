@@ -51,11 +51,11 @@ def good_env(**over):
     return e
 
 
-# ---- R2: stand-ins for the Management API answer (GET /v1/projects/<ref>/secrets). They model the verified contract
-# (see hv.py, "function settings (R2)"): an array of {name, value, updated_at?} for EVERY project secret, SUPABASE_*
-# ones included, where value is the lowercase hex SHA-256 of the plaintext - as documented on supabase.com
-# (docs/reference/api/v1-list-all-secrets: name and value required strings) and as Supabase's own Terraform provider
-# reads it (terraform-provider-supabase b7a7964: "the value field contains the digest not the actual secret").
+# ---- R2: stand-ins for the Management API answer (GET /v1/projects/<ref>/secrets). They model the documented
+# response shape (see hv.py, "function settings (R2)"): an array of {name, value, updated_at?}, with required string
+# name and value fields. These fixtures use user-defined Edge Function secrets; they make no claim about whether
+# Supabase-injected SUPABASE_* variables are listed. The value is the lowercase hex SHA-256 digest of the plaintext,
+# as Supabase's own Terraform provider reads it (b7a7964: "the value field contains the digest not the actual secret").
 # Nothing here contacts api.supabase.com.
 TOKEN = "sbp_fc" + "7e1f" * 10 + "TESTONLYTOKEN"
 
