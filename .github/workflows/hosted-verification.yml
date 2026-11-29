@@ -5,7 +5,8 @@
 # R2 switch-off check (A14; also used for R4), against the ONE staging (TEST) project named in this repository's
 # settings, after you approve the run, and keep the evidence as a downloadable artifact. HTTP requests go only to
 # https://<TEST_REF>.supabase.co/functions/v1/(analytics-ingest | b1-chunk-probe), plus, for R2 only, one read-only
-# GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets before and after its request (secret names only);
+# GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets before and after its request (the API returns each
+# secret's name and SHA-256 digest, never its plaintext; the runner records names only);
 # database connections go only to the staging Session pooler, with verify-full TLS against the pinned Supabase roots.
 # Runner: .github/hosted-verification/hv.py (see the README next to it).
 # What it cannot do: start on its own (manual start only), run more than one suite, deploy or configure anything,
@@ -248,7 +249,8 @@ jobs:
         env:
           DB_PASSWORD: ${{ secrets.STAGING_DB_PASSWORD }}
           # R2 only: staging-scoped Supabase token with 'Edge Function Secrets: Read' (empty for every other suite).
-          # Read by the runner for one GET of the secret list before and after R2's request; never printed or stored.
+          # Read by the runner for one GET of the secret list (names and SHA-256 digests) before and after R2's
+          # request; the token and every value received are never printed or stored.
           SUPABASE_ACCESS_TOKEN: ${{ inputs.suite == 'R2' && secrets.SUPABASE_ACCESS_TOKEN || '' }}
         run: |
           . .github/hosted-verification/checks.sh

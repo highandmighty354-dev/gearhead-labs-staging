@@ -91,17 +91,42 @@ no change to `analytics_events` or `analytics_ingest_stats` ("The 204 is not evi
 it at close with a new run-unique event ID, which here is simply a new R2 run.
 
 **Environment secret** (in `staging-db`, created by the owner): `SUPABASE_ACCESS_TOKEN`, a **scoped** Supabase access
-token limited to the staging project with only **Edge Function Secrets: Read**. It reaches only the run step, only when
-the suite is R2, and only the runner reads it. It is added to the runner's never-write list and is never printed.
+token limited to the staging project with only **Edge Function Secrets: Read** (fine-grained permission
+`edge_functions_secrets_read`). It reaches only the run step, only when the suite is R2, and only the runner reads it.
+It is added to the runner's never-write list and is never printed.
 
-**Endpoint:** `GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets` (Management API "List all secrets"), certificate
-and hostname verified, no redirects. The answer is a list of `{name, value}`, where `value` is the SHA-256 digest that the
-dashboard and the Supabase CLI show as "DIGEST". The runner:
-- records setting **names only** (the `ANALYTICS_*` names and a count of the others) and yes/no results;
-- compares two digests in constant time, never records them: `ANALYTICS_ENV` must be SHA-256(`test`) and
-  `ANALYTICS_ALLOWED_ORIGINS` must be SHA-256(`ANALYTICS_TEST_ORIGIN`). A value that is not a 64-hex digest is not
-  compared and counts as unverified;
-- registers every returned value on its never-write list, so evidence containing one is refused, not written.
+**What that token can access.** Per Supabase's permission table (docs/guides/platform/personal-access-tokens), Edge
+Function Secrets: Read unlocks one Management API endpoint, "List all secrets", for the projects the token is scoped to.
+It cannot create, change or delete secrets (that is Read-write), or read logs, functions or the database. Created as
+described (scoped to the staging project only), it reaches no other project; the runner cannot verify a token's scope
+itself, and in any case builds every request for the verified staging ref and refuses production's. Through that endpoint it sees the **name and SHA-256 digest of every Edge Function secret of the
+staging project**, including Supabase's own `SUPABASE_*` secrets. It does not see plaintext values (below).
+
+**Endpoint and verified response.** `GET https://api.supabase.com/v1/projects/<TEST_REF>/secrets`, certificate and
+hostname verified, no redirects. The response is an array of `{name, value, updated_at}`:
+- **Field names and types:** supabase.com/docs/reference/api/v1-list-all-secrets. `name` and `value` are required
+  strings, `updated_at` optional. That page does not say what `value` holds.
+- **What `value` holds:** the **lowercase hex SHA-256 digest of the plaintext, never the plaintext**. The evidence is
+  Supabase's own Terraform provider, which reads this endpoint (github.com/supabase/terraform-provider-supabase,
+  `internal/provider/edge_function_secrets_resource.go` at `b7a7964`):
+  - it states "The Supabase management API only returns SHA-256 hashes of secret values";
+  - it states "the value field contains the digest not the actual secret";
+  - it detects drift by comparing that field with `hex(sha256(plaintext))`.
+
+  Supabase's Terraform reference on supabase.com (`secret_digests`) describes the same comparison.
+
+**What the runner receives and does.** In memory only: the token from its environment, and the response, meaning names,
+digests and timestamps for every secret. It:
+- refuses an answer that does not match the documented schema (every item needs a string `name` and `value`);
+- records setting **names only** (the `ANALYTICS_*` names and a count of the others) and yes/no results. No value,
+  digest or timestamp is printed, logged or written;
+- compares exactly two digests in constant time: `ANALYTICS_ENV` must be SHA-256(`test`) and `ANALYTICS_ALLOWED_ORIGINS`
+  must be SHA-256(`ANALYTICS_TEST_ORIGIN`). A value that is not a 64-character lowercase hex digest is never compared
+  and counts as unverified. So if the API ever returned plaintext, R2 would refuse, not compare it;
+- registers every value it receives on its never-write list before any other check. Evidence that would contain one,
+  or the token, is refused, not written;
+- reports errors by type only (for example `OSError`), so a network or parsing error cannot carry the response, a
+  value or the token into the workflow log.
 
 **Order and verdict:**
 1. Settings read. **Refused, nothing sent**, if the token is missing or rejected, the API cannot be reached or answers

@@ -516,9 +516,17 @@ def std_headers(origin, run_id, content=True):
 
 # ---------------------------------------------------------------- function settings (R2): Management API, read-only
 # The deployed receiver reads its settings from the project's Edge Function secrets. GET /v1/projects/<ref>/secrets
-# (permission "Edge Function Secrets: Read") lists them as {name, value}, where value is the SHA-256 digest the dashboard
-# and the Supabase CLI show under "DIGEST". This runner looks at NAMES; the only use of a value is a constant-time
-# comparison of the two expected digests below. No value or digest is ever printed, stored in evidence or returned.
+# (Management API "List all secrets"; fine-grained permission edge_functions_secrets_read, shown as "Edge Function
+# Secrets: Read") returns EVERY secret of the project, Supabase's own SUPABASE_* ones included, as an array of
+# {name: string, value: string, updated_at?: string} (name and value required: supabase.com/docs/reference/api/
+# v1-list-all-secrets). `value` is NOT the plaintext: it is the lowercase hex SHA-256 digest of the plaintext. Evidence:
+# Supabase's own Terraform provider (github.com/supabase/terraform-provider-supabase, internal/provider/
+# edge_function_secrets_resource.go at b7a7964), which reads this endpoint and states "the value field contains the
+# digest not the actual secret" and "The Supabase management API only returns SHA-256 hashes of secret values", and
+# detects drift by comparing that value with hex(sha256(plaintext)); also supabase.com/docs/guides/deployment/terraform/
+# reference (secret_digests). This runner looks at NAMES; the only use of a value is a constant-time comparison of the
+# two expected digests below, and a value that is not a 64-hex digest is never compared. No value or digest is ever
+# printed, stored in evidence or returned; every value received is put on the evidence never-write list.
 MGMT_API_HOST = "api.supabase.com"
 MGMT_MAX_BYTES = 1_000_000
 SWITCH_SECRET = "ANALYTICS_INGEST_ENABLED"                   # receiver accepts events only when this is exactly "true"
@@ -581,9 +589,12 @@ def read_switch_config(ref, token, origin, ev, fetch=None):
         items = json.loads(body.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise Refused("the Management API answer is not JSON: the receiver's switch cannot be verified OFF")
-    if not isinstance(items, list) or not all(isinstance(x, dict) and isinstance(x.get("name"), str) for x in items):
+    if not isinstance(items, list) or not all(isinstance(x, dict) for x in items):
         raise Refused("the Management API answer is not a list of named secrets: the receiver's switch cannot be verified OFF")
-    ev.forbid([x.get("value") for x in items])
+    ev.forbid([x.get("value") for x in items])           # before any further check, so nothing received can be written
+    if not all(isinstance(x.get("name"), str) and x["name"] and isinstance(x.get("value"), str) for x in items):
+        raise Refused("the Management API answer does not match its documented schema (every secret needs a string name "
+                      "and value): the receiver's switch cannot be verified OFF")
     names = [x["name"] for x in items]
     by_name = {}
     for x in items:

@@ -51,8 +51,12 @@ def good_env(**over):
     return e
 
 
-# ---- R2: stand-ins for the Management API answer (GET /v1/projects/<ref>/secrets). Values are SHA-256 digests, as the
-# dashboard and the Supabase CLI show them. Nothing here contacts api.supabase.com.
+# ---- R2: stand-ins for the Management API answer (GET /v1/projects/<ref>/secrets). They model the verified contract
+# (see hv.py, "function settings (R2)"): an array of {name, value, updated_at?} for EVERY project secret, SUPABASE_*
+# ones included, where value is the lowercase hex SHA-256 of the plaintext - as documented on supabase.com
+# (docs/reference/api/v1-list-all-secrets: name and value required strings) and as Supabase's own Terraform provider
+# reads it (terraform-provider-supabase b7a7964: "the value field contains the digest not the actual secret").
+# Nothing here contacts api.supabase.com.
 TOKEN = "sbp_fc" + "7e1f" * 10 + "TESTONLYTOKEN"
 
 
@@ -104,6 +108,28 @@ class SwitchConfig(unittest.TestCase):
                                                  "ANALYTICS_ALLOWED_ORIGINS present", "ANALYTICS_ENV digest matches",
                                                  "ANALYTICS_ENV present", "ANALYTICS_INGEST_ENABLED absent"])
 
+    def test_fixture_matches_the_documented_response(self):
+        """The stand-in answer has exactly the documented shape, and each value is sha256(plaintext) in lowercase hex."""
+        import hashlib
+        items = secrets_items()
+        for it in items:
+            self.assertEqual(sorted(it), ["name", "updated_at", "value"])
+            self.assertIsInstance(it["name"], str)
+            self.assertRegex(it["value"], r"^[0-9a-f]{64}$")
+        by = {it["name"]: it["value"] for it in items}
+        self.assertEqual(by["ANALYTICS_ENV"], hashlib.sha256(b"test").hexdigest())
+        self.assertEqual(by["ANALYTICS_ALLOWED_ORIGINS"], hashlib.sha256(ORIGIN.encode()).hexdigest())
+        self.assertTrue(any(n.startswith("SUPABASE_") for n in by), "the list includes Supabase's own secrets")
+
+    def test_documented_optional_and_extra_fields(self):
+        """updated_at is optional in the schema; a field the runner does not use changes nothing."""
+        no_ts = [{"name": x["name"], "value": x["value"]} for x in secrets_items()]
+        self.assertTrue(self.read(fake_fetch(items=no_ts))["configuration_as_expected"])
+        extra = [{**x, "future_field": 1} for x in secrets_items()]
+        self.assertTrue(self.read(fake_fetch(items=extra))["configuration_as_expected"])
+        self.assertTrue(self.read(fake_fetch(items=[]))["switch_off"], "an empty project has no switch")
+        self.assertFalse(self.read(fake_fetch(items=[]))["configuration_as_expected"], "...but also no ANALYTICS_ENV")
+
     def test_missing_token(self):
         calls = []
         for tok, msg in (("", "SUPABASE_ACCESS_TOKEN is not set"), (None, "SUPABASE_ACCESS_TOKEN is not set"),
@@ -133,8 +159,13 @@ class SwitchConfig(unittest.TestCase):
             (dict(body=b"<html>gateway</html>"), r"not JSON"),
             (dict(body=b"\xff\xfe"), r"not JSON"),
             (dict(body=b'{"secrets": []}'), r"not a list of named secrets"),
-            (dict(body=b'[{"value": "x"}]'), r"not a list of named secrets"),
-            (dict(body=b'[{"name": 7}]'), r"not a list of named secrets"),
+            (dict(body=b'["ANALYTICS_ENV"]'), r"not a list of named secrets"),
+            (dict(body=b'[{"value": "' + digest("x").encode() + b'"}]'), r"documented schema"),
+            (dict(body=b'[{"name": 7, "value": "x"}]'), r"documented schema"),
+            (dict(body=b'[{"name": "", "value": "x"}]'), r"documented schema"),
+            (dict(items=secrets_items(ANALYTICS_ENV=("raw", None))), r"documented schema"),
+            (dict(items=secrets_items(drop=("ANALYTICS_ENV",), extra=[("ANALYTICS_ENV", 7)])), r"documented schema"),
+            (dict(items=[{"name": "SUPABASE_URL"}] + secrets_items()), r"documented schema"),
             (dict(body=b"[" + b" " * hv.MGMT_MAX_BYTES + b"]"), r"too large"),
         ]
         for kw, msg in cases:
@@ -159,7 +190,7 @@ class SwitchConfig(unittest.TestCase):
             ("env 'live'", dict(ANALYTICS_ENV="live"), "ANALYTICS_ENV is not exactly 'test'", True),
             ("env returned in plain text", dict(ANALYTICS_ENV=("raw", "test")), "did not return a SHA-256 digest for ANALYTICS_ENV", True),
             ("env digest upper-case", dict(ANALYTICS_ENV=("raw", digest("test").upper())), "did not return a SHA-256 digest", True),
-            ("env value null", dict(ANALYTICS_ENV=("raw", None)), "did not return a SHA-256 digest", True),
+            ("env digest truncated", dict(ANALYTICS_ENV=("raw", digest("test")[:63])), "did not return a SHA-256 digest", True),
             ("origins missing", dict(drop=("ANALYTICS_ALLOWED_ORIGINS",)), "ANALYTICS_ALLOWED_ORIGINS is not set", True),
             ("origins with slash", dict(ANALYTICS_ALLOWED_ORIGINS=ORIGIN + "/"), "ANALYTICS_ALLOWED_ORIGINS is not exactly", True),
             ("origins other site", dict(ANALYTICS_ALLOWED_ORIGINS="https://other.example"), "ANALYTICS_ALLOWED_ORIGINS is not exactly", True),
@@ -555,6 +586,83 @@ class MainRefusals(unittest.TestCase):
     def test_token_ignored_by_other_suites(self):
         """A token in the environment changes nothing for D4: its refusal is the same, and the token is not written."""
         self.refused(good_env(HV_SUITE="D4", HV_TEST_WINDOW="", SUPABASE_ACCESS_TOKEN=TOKEN), "HV_TEST_WINDOW")
+
+
+class R2MainOutput(unittest.TestCase):
+    """main() for R2 up to the settings check, with stdout/stderr captured: what reaches the workflow log and the uploaded
+    evidence never contains a secret value or the token, and nothing is sent to the receiver. No database needed."""
+
+    PLAIN_SECRET = "sb_secret_" + "Q9x" * 14            # a plaintext value, as a (wrong) API might return it
+
+    def setUp(self):
+        saved = {k: getattr(hv, k) for k in ("connect", "assert_tls", "run_suite", "mgmt_fetch", "http_request")}
+        self.addCleanup(lambda: [setattr(hv, k, v) for k, v in saved.items()])
+        self.sent = []
+        hv.connect = lambda *a, **k: object()
+        hv.assert_tls = lambda *a, **k: None
+        hv.run_suite = lambda ctx: hv.suite_r2(ctx)             # identity checks need a database; the gate comes first
+        hv.http_request = lambda *a, **k: self.sent.append(a) or (_ for _ in ()).throw(AssertionError("sent"))
+
+    def run_main(self, fetch):
+        import contextlib
+        import io
+        hv.mgmt_fetch = fetch
+        env = good_env(HV_SUITE="R2", HV_TEST_WINDOW="", SUPABASE_ACCESS_TOKEN=TOKEN)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = hv.main(env)
+        files = {}
+        for f in os.listdir(env["HV_OUT"]):
+            with open(os.path.join(env["HV_OUT"], f)) as fh:
+                files[f] = fh.read()
+        self.assertTrue(any(f.endswith(".json") for f in files), "evidence is still written after a refusal")
+        return code, out.getvalue() + err.getvalue(), files
+
+    def assert_nothing_leaked(self, items, printed, files):
+        values = [x["value"] for x in items if isinstance(x.get("value"), str)]
+        for blob in [printed] + list(files.values()):
+            self.assertNotIn(TOKEN, blob)
+            for v in values:
+                self.assertNotIn(v, blob)
+        self.assertEqual(self.sent, [], "no request to the receiver")
+
+    def test_switch_set_refused_without_leak(self):
+        items = secrets_items(extra=[("ANALYTICS_INGEST_ENABLED", digest("true"))])
+        code, printed, files = self.run_main(fake_fetch(items=items))
+        self.assertEqual(code, 1)
+        self.assertIn("HARD FAIL: the receiver's switch-off configuration was not confirmed before the request", printed)
+        self.assertIn("ANALYTICS_INGEST_ENABLED is set", printed)
+        ev = json.loads([t for f, t in files.items() if f.endswith(".json")][0])
+        self.assertTrue(ev["verdict"].startswith("REFUSED: "))
+        self.assertEqual(ev["results"]["R2"]["switch_check_before"]["analytics_secret_names"],
+                         ["ANALYTICS_ALLOWED_ORIGINS", "ANALYTICS_ENV", "ANALYTICS_INGEST_ENABLED"])
+        self.assert_nothing_leaked(items, printed, files)
+
+    def test_plaintext_answer_is_refused_and_never_written(self):
+        """If the API ever returned plaintext instead of digests: refused (not a digest), and no value reaches log or evidence."""
+        items = [{"name": "SUPABASE_SERVICE_ROLE_KEY", "value": self.PLAIN_SECRET}, {"name": "ANALYTICS_ENV", "value": "test"},
+                 {"name": "ANALYTICS_ALLOWED_ORIGINS", "value": digest(ORIGIN)}]
+        code, printed, files = self.run_main(fake_fetch(items=items))
+        self.assertEqual(code, 1)
+        self.assertIn("did not return a SHA-256 digest for ANALYTICS_ENV", printed)
+        self.assert_nothing_leaked(items[:1], printed, files)
+        self.assertNotIn(self.PLAIN_SECRET[10:], printed + "".join(files.values()))
+
+    def test_api_error_text_never_printed(self):
+        items = secrets_items()
+        boom = RuntimeError(f"upstream said {TOKEN} {items[0]['value']} {self.PLAIN_SECRET}")
+        code, printed, files = self.run_main(fake_fetch(exc=boom))
+        self.assertEqual(code, 1)
+        self.assertIn("could not be reached (RuntimeError)", printed)
+        self.assert_nothing_leaked(items, printed, files)
+        self.assertNotIn(self.PLAIN_SECRET, printed + "".join(files.values()))
+
+    def test_unreadable_body_never_printed(self):
+        body = ('{"oops": "' + self.PLAIN_SECRET + '"').encode()
+        code, printed, files = self.run_main(fake_fetch(body=body))
+        self.assertEqual(code, 1)
+        self.assertIn("not JSON", printed)
+        self.assertNotIn(self.PLAIN_SECRET, printed + "".join(files.values()))
 
 
 class ProbeVerdicts(unittest.TestCase):
