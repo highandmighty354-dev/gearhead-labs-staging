@@ -189,6 +189,21 @@ Responses (`200`, JSON):
 A reply in another shape is reported as **not determined**. Revision 10 doesn't define this wire format, so **this
 contract is an A4 assumption for the owner to confirm in A9.**
 
+**Implementation (A9, not deployed):** `supabase/functions/b1-chunk-probe/` (`index.ts` + `probe.js`, importing the unchanged
+`supabase/functions/_shared/analytics-ingest.js`, SHA-256 `5687519b…`). Staging repository only.
+- `index.ts` holds the one line that differs between deployed versions: `const EXPECTED_RUN_ID = 'locked';`.
+- **Locked:** the probe checks that this constant is `hv-` plus 1–15 digits *before* comparing it with any header, so
+  `locked` matches nothing, not even a request whose header is `locked`. Every request gets 404.
+- **Bound:** for each waiting D1 or D3 run, `probe/bind_probe.mjs hv-<GITHUB_RUN_ID>` prints the one-line difference and
+  the SHA-256 of every file to deploy. The owner reviews that line before the deploy.
+- **Exact matching is not authentication.** A repeated header never matches. A body that fails while being read gets 500
+  with no body. The probe has no size cap of its own (A9-3) and logs nothing.
+- **Local tests** (no network; nothing deployed):
+  - `node --test probe/probe.test.mjs`: behaviour, static and binding checks under Node.
+  - `HV_TEST_EDGE_RUNTIME=<edge-runtime binary> python3 tests/test_hv.py RealProbe RealProbeEdge`: hv.py's own D1 and
+    D3 suites against the real probe, under Node and inside Supabase's edge-runtime, plus the behaviour checks inside that
+    runtime.
+
 ## Known limitations (also written into every evidence file that they affect)
 
 - **P3 (revision 11):** once the monitor sees the session identified as `analytics_ingest` waiting on Session A's
