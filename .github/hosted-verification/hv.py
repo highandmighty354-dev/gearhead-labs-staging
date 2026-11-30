@@ -18,14 +18,17 @@ It is started only by .github/workflows/hosted-verification.yml, in the job that
 
 What it never does: insert into an analytics table directly, use a service-role key, read or print a secret's value,
 record request bodies, IP addresses or connection strings, contact any host other than
-https://<TEST_REF>.supabase.co, the staging database and (R2 only, one read-only GET of the function-secret list)
-https://api.supabase.com/v1/projects/<TEST_REF>/secrets, or run more than the one selected suite.
+https://<TEST_REF>.supabase.co, the staging database, (R2 only, one read-only GET of the function-secret list)
+https://api.supabase.com/v1/projects/<TEST_REF>/secrets and (D4/D2 only, when SUPABASE_LOGS_TOKEN is configured, read-only
+GETs of fixed log columns) https://api.supabase.com/v1/projects/<TEST_REF>/analytics/endpoints/logs, or run more than the
+one selected suite.
 Database reads run in READ ONLY transactions. The only database writes are the ones Revision 10 specifies:
 analytics_rollup(today) and analytics_rollup_pending() (P3, P4). Every event goes through the HTTP receiver.
 
 Results use Revision 10's own words and categories; nothing here turns an "inconclusive" or "not determined" into a pass.
-Exit status: 0 = the suite's verdict is PASS; 2 = the suite ran and its verdict is anything else (read the evidence);
-1 = refused or failed before or during the run (a safeguard, a prerequisite, or an error).
+Exit status: 0 = the suite's verdict is PASS (D2: VERIFIED); 3 = every observed result is as expected but the required
+function-log evidence was unavailable (NOT FULLY PASSED / NOT FULLY VERIFIED: still not a pass); 2 = the suite ran and its
+verdict is anything else (read the evidence); 1 = refused or failed before or during the run.
 """
 import datetime as _dt
 import hashlib
@@ -643,6 +646,176 @@ def read_switch_config(ref, token, origin, ev, fetch=None):
     return rec
 
 
+# ---------------------------------------------------------------- function logs (D4, D2): Management API, read-only
+# Revision 11 asks D4 and D2 for the TEST receiver's function log lines per request window ("analytics-ingest: too large"
+# and "no database call" for B9000; "no log line" for the other D4 requests). The project's logs are readable with
+# GET https://api.supabase.com/v1/projects/<ref>/analytics/endpoints/logs (ClickHouse SQL; time range at most 24 hours,
+# rounded to the minute; fine-grained permission "analytics_logs_read", shown as "Analytics logs: Read").
+# The token is OPTIONAL (environment secret SUPABASE_LOGS_TOKEN, D4 and D2 only). Without it, or if the logs cannot be
+# read or attributed, the suite still runs exactly as before and its verdict says the log evidence is unavailable: it is
+# never a pass. Only fixed columns are selected (time, request id, method, path, status, the Content-Length header the
+# platform delivered, the function's own log messages): never addresses, locations, user agents or bodies.
+LOGS_TOKEN_ENV = "SUPABASE_LOGS_TOKEN"
+LOG_SUITES = {"D4", "D2"}
+LOG_PAD_S = 90.0          # the API rounds the range to whole minutes: read from 90 s before the first request to 90 s after
+LOG_WAIT_S = 300.0        # how long to wait for the platform to make the lines available
+LOG_POLL_S = 15.0
+RID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+ADDRESS_LIKE = re.compile(r"\b\d{1,3}(\.\d{1,3}){3}\b|\b[0-9a-f]{0,4}(:[0-9a-f]{0,4}){3,7}\b", re.I)
+RPC_PATH = "/rest/v1/rpc/analytics_ingest"
+
+
+class LogsUnavailable(Exception):
+    pass
+
+
+def mgmt_logs_path(ref, sql, start, end):
+    from urllib.parse import urlencode
+    if not REF_RE.match(ref or "") or ref == PRODUCTION_REF:
+        raise Refused("the function-log read was asked for an invalid or PRODUCTION project")
+    return f"/v1/projects/{ref}/analytics/endpoints/logs?" + urlencode(
+        {"sql": sql, "iso_timestamp_start": start, "iso_timestamp_end": end})
+
+
+def mgmt_logs_fetch(ref, token, sql, start, end, timeout=30.0):
+    """One read-only GET of the logs endpoint; TLS chain and hostname verified; no redirect followed."""
+    import http.client
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = True
+    ctx.verify_mode = ssl.CERT_REQUIRED
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    conn = http.client.HTTPSConnection(MGMT_API_HOST, 443, timeout=timeout, context=ctx)
+    try:
+        conn.request("GET", mgmt_logs_path(ref, sql, start, end), headers={
+            "Authorization": "Bearer " + token, "Accept": "application/json",
+            "User-Agent": "gearhead-labs-staging-hosted-verification/logs"})
+        resp = conn.getresponse()
+        return resp.status, resp.read(MGMT_MAX_BYTES + 1)
+    finally:
+        conn.close()
+
+
+def make_logs_reader(ref, token, fetch=None):
+    """Returns read(sql, start_iso, end_iso) -> list of row dicts. Raises LogsUnavailable (never Refused) when the logs
+    cannot be read: that limits the evidence, it does not stop the suite."""
+    if not token or any(c.isspace() for c in token):
+        raise Refused(f"{LOGS_TOKEN_ENV} is malformed (empty or contains whitespace)")
+
+    def read(sql, start, end):
+        try:
+            status, body = (fetch or mgmt_logs_fetch)(ref, token, sql, start, end)
+        except Refused:
+            raise
+        except Exception as e:  # the type only
+            raise LogsUnavailable(f"the logs endpoint could not be reached ({type(e).__name__})")
+        if status in (401, 403):
+            raise LogsUnavailable(f"the logs endpoint refused {LOGS_TOKEN_ENV} (HTTP {status}): it needs the "
+                                  f"'Analytics logs: Read' permission on project {ref}")
+        if status != 200:
+            raise LogsUnavailable(f"the logs endpoint answered HTTP {status}")
+        if len(body) > MGMT_MAX_BYTES:
+            raise LogsUnavailable("the logs answer is too large")
+        try:
+            doc = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise LogsUnavailable("the logs answer is not JSON")
+        if not isinstance(doc, dict) or doc.get("error") or not isinstance(doc.get("result"), list) \
+                or not all(isinstance(r, dict) for r in doc["result"]):
+            raise LogsUnavailable("the logs answer is an error or does not have the documented {result: [...]} shape")
+        return doc["result"]
+    return read
+
+
+def _s(v):
+    return "" if v is None else str(v)
+
+
+def edge_sql(fn_path):
+    return ("select timestamp, source, log_attributes['request_id'] as rid, log_attributes['request.method'] as method, "
+            "if(source = 'function_edge_logs', log_attributes['request.pathname'], log_attributes['request.path']) as path, "
+            "log_attributes['response.status_code'] as status, "
+            "log_attributes['request.headers.content_length'] as content_length "
+            f"from logs where (source = 'function_edge_logs' and log_attributes['request.pathname'] = '{fn_path}') "
+            f"or (source = 'edge_logs' and startsWith(log_attributes['request.path'], '{RPC_PATH}')) order by timestamp")
+
+
+def function_sql(rids):
+    if not rids or not all(RID_RE.match(r) for r in rids):
+        raise LogsUnavailable("a request id from the logs has an unexpected form")
+    ids = ", ".join(f"'{r}'" for r in rids)
+    return ("select timestamp, log_attributes['request_id'] as rid, log_attributes['event_type'] as event_type, event_message "
+            f"from logs where source = 'function_logs' and log_attributes['request_id'] in ({ids}) order by timestamp")
+
+
+def receiver_log_evidence(ctx, started_at, finished_at, sleep=time.sleep, now=None):
+    """Attributes the receiver's log lines to this suite's requests. Attribution is exact or not made:
+    the logs must show exactly as many receiver requests as this run sent in the padded range, in the same order, with the
+    same methods and statuses (and the same request id where the response carried one). Database calls are the receiver's
+    PostgREST calls to analytics_ingest (edge_logs), assigned to the request whose function response follows them."""
+    now = now or utc_now
+    sent = [r for r in ctx.ev.doc["requests"] if r.get("path") == ctx.target.receiver_path()]
+    out = {"status": "unavailable", "reason": None, "requests": [], "db_calls_after_last": None, "db_calls_visible": None}
+    if ctx.logs_reader is None:
+        out["reason"] = f"environment secret {LOGS_TOKEN_ENV} is not configured"
+        return out
+    start = started_at - _dt.timedelta(seconds=LOG_PAD_S)
+    end = finished_at + _dt.timedelta(seconds=LOG_PAD_S)
+    out["range"] = {"start": iso(start), "end": iso(end)}
+    while now() < end:
+        sleep(min(LOG_POLL_S, max(0.0, (end - now()).total_seconds())))
+    deadline = now() + _dt.timedelta(seconds=LOG_WAIT_S)
+    try:
+        while True:
+            rows = ctx.logs_reader(edge_sql(ctx.target.receiver_path()), iso(start), iso(end))
+            fe = [r for r in rows if r.get("source") == "function_edge_logs"]
+            if len(fe) >= len(sent) or now() >= deadline:
+                break
+            sleep(LOG_POLL_S)
+        ctx.ev.step("function_logs_read", receiver_requests_in_logs=len(fe), receiver_requests_sent=len(sent))
+        if len(fe) < len(sent):
+            out["reason"] = (f"only {len(fe)} of the {len(sent)} receiver requests appeared in the logs within "
+                             f"{int(LOG_WAIT_S)} s")
+            return out
+        if len(fe) > len(sent):
+            out["status"] = "not attributable"
+            out["reason"] = (f"the logs show {len(fe)} receiver requests in the range, this run sent {len(sent)}: "
+                             "another traffic source")
+            return out
+        for s, f in zip(sent, fe):
+            rid = _s(f.get("rid"))
+            hdr = (s.get("response_headers") or {}).get("sb-request-id")
+            if (_s(f.get("method")).upper() != _s(s.get("method")).upper() or _s(f.get("status")) != _s(s.get("status"))
+                    or not RID_RE.match(rid) or (hdr and hdr != rid)):
+                out["status"] = "not attributable"
+                out["reason"] = f"the logged receiver requests do not match this run's requests in order ({s['request']})"
+                return out
+        sleep(LOG_POLL_S)        # let the function's own lines settle, then read them once
+        lines = ctx.logs_reader(function_sql([_s(f["rid"]) for f in fe]), iso(start), iso(end))
+        rows = ctx.logs_reader(edge_sql(ctx.target.receiver_path()), iso(start), iso(end))   # re-read: late database-call rows
+    except LogsUnavailable as e:
+        out["status"] = "unavailable"
+        out["reason"] = str(e)
+        return out
+    rpc = [_s(r.get("timestamp")) for r in rows if r.get("source") == "edge_logs"]
+    prev = ""
+    for s, f in zip(sent, fe):
+        ts, rid = _s(f.get("timestamp")), _s(f.get("rid"))
+        msgs = []
+        for x in lines:
+            if _s(x.get("rid")) == rid and _s(x.get("event_type")) == "Log":
+                m = _s(x.get("event_message")).rstrip("\n")
+                msgs.append("[withheld: looked like an address]" if ADDRESS_LIKE.search(m) else m[:200])
+        out["requests"].append({"request": s["request"], "method": s.get("method"), "request_id": rid, "logged_at": ts,
+                                "status_logged": _s(f.get("status")),
+                                "content_length_delivered": _s(f.get("content_length")) or None,
+                                "log_lines": msgs, "db_calls": sum(1 for t in rpc if prev < t <= ts)})
+        prev = ts
+    out["db_calls_after_last"] = sum(1 for t in rpc if t > prev)
+    out["db_calls_visible"] = bool(rpc)
+    out["status"] = "attributed"
+    return out
+
+
 # ---------------------------------------------------------------- database (psycopg 3)
 class DB:
     """One session. ro() runs a query in a READ ONLY transaction; write() is used only for the two rollup calls."""
@@ -846,8 +1019,9 @@ def classify_window(w, expected_delta, expected_rows):
 # ---------------------------------------------------------------- suites
 class Ctx:
     def __init__(self, suite, run_id, origin, target, ev, db=None, db_url=None, ca_file=None, connect_fn=None,
-                 switch_reader=None):
+                 switch_reader=None, logs_reader=None):
         self.suite, self.run_id, self.origin, self.target, self.ev = suite, run_id, origin, target, ev
+        self.logs_reader = logs_reader  # D4, D2: make_logs_reader(...) when SUPABASE_LOGS_TOKEN is configured, else None
         self.db, self.db_url, self.ca_file = db, db_url, ca_file
         self.connect_fn = connect_fn
         self.switch_reader = switch_reader      # R2: () -> read_switch_config(...) record; raises Refused if unreadable
@@ -1066,8 +1240,40 @@ def suite_d3(ctx):
     return "PASS"
 
 
+# Revision 11 D4 table, function-log column and the Content-Length each request was sent with.
+D4_LOG_LINES = {"B8192": [], "B8193": [], "BLIE": [], "B9000": ["analytics-ingest: too large"]}
+D4_DB_CALLS = {"B8192": 1, "B8193": 1, "BLIE": 1, "B9000": 0}      # bad batches are still reported to analytics_ingest
+D4_LENGTH_SENT = {"B8192": None, "B8193": None, "BLIE": "100", "B9000": "9000"}
+
+
+def d4_log_findings(logs, results):
+    """Compares attributed log evidence with Revision 11's D4 table. Returns (findings dict, problems, rewritten)."""
+    by = {r["request"]: r for r in logs["requests"]}
+    f, problems, rewritten = {}, [], []
+    pre = by.get("receiver-preflight")
+    if pre and (pre["log_lines"] or pre["db_calls"]):
+        problems.append("the preflight produced log lines or a database call")
+    for w in results:
+        r = by.get(w["request"])
+        if r is None:
+            continue
+        lab = w["request"]
+        lines_ok = r["log_lines"] == D4_LOG_LINES[lab]
+        length_ok = r["content_length_delivered"] == D4_LENGTH_SENT[lab]
+        f[lab] = {"log_lines": r["log_lines"], "expected_log_lines": D4_LOG_LINES[lab], "log_lines_as_expected": lines_ok,
+                  "db_calls": r["db_calls"], "expected_db_calls": D4_DB_CALLS[lab],
+                  "content_length_delivered": r["content_length_delivered"], "content_length_sent": D4_LENGTH_SENT[lab],
+                  "length_as_sent": length_ok}
+        if not length_ok:
+            rewritten.append(lab)
+        if not lines_ok:
+            problems.append(f"{lab}: function log lines {r['log_lines']} instead of {D4_LOG_LINES[lab]}")
+    return f, problems, rewritten
+
+
 def suite_d4(ctx):
     ev, i = ctx.ev, ctx.ids
+    started_at = utc_now()
     receiver_present(ctx)
     plan = [("B8192", 8192, dict(mode="chunked", piece=1024), {"accepted": 1}, 1),
             ("B8193", 8193, dict(mode="chunked", piece=1024), {"rejected:bad_batch": 1}, 0),
@@ -1086,10 +1292,6 @@ def suite_d4(ctx):
         if (label == "B8192" and w["result"].startswith("differs") and not w["stats_delta_test"]
                 and w["http"]["status"] == 204 and not any(w["after"]["rows"].values())):
             w["result"] = "not determined: 204 with no statistics change and no row (the switch may be off)"
-        if label == "B9000":
-            w["function_log"] = "unavailable: this workflow cannot read Edge Function logs"
-            ev.limitation("D4 B9000: the 'analytics-ingest: too large' log line and 'no database call' cannot be read by this "
-                          "workflow; they must come from the function log (dashboard or connector). D4 is not fully passed without it.")
         if "after" in w:
             net["events"] += sum(len(v) for v in w["after"]["rows"].values())
             net["bad_batch"] += w["stats_delta_test"].get("rejected:bad_batch", 0)
@@ -1104,10 +1306,36 @@ def suite_d4(ctx):
     ev.limitation("D4 BLIE: over HTTP/1.1 the bytes after Content-Length 100 are not part of the request; a server sees "
                   "them as a malformed second message and may answer it with an error before or instead of the function's "
                   "204 (Node's default does). The first status received is reported and compared with 204 literally.")
+    finished_at = utc_now()
+    logs = receiver_log_evidence(ctx, started_at, finished_at) if any("http" in w for w in results) else \
+        {"status": "unavailable", "reason": "no request was sent"}
     ev.doc["results"] = {"D4": {"requests": results, "net_change": net,
-                                "expected_net_change": {"events": 1, "bad_batch": 2}}}
+                                "expected_net_change": {"events": 1, "bad_batch": 2}, "function_log": logs}}
     done = [w["result"] for w in results]
-    if len(done) == 4 and all(r == "as expected" for r in done) and net == {"events": 1, "bad_batch": 2}:
+    all_as_expected = len(done) == 4 and all(r == "as expected" for r in done) and net == {"events": 1, "bad_batch": 2}
+    if logs["status"] == "attributed":
+        findings, problems, rewritten = d4_log_findings(logs, results)
+        ev.doc["results"]["D4"]["function_log_findings"] = findings
+        if rewritten:   # Revision 11: "if the platform rewrites or adds a Content-Length ... the request isn't the one intended"
+            ev.inconclusive("D4: the platform delivered a different Content-Length than was sent for " + ", ".join(rewritten)
+                            + " (function edge log), so those requests are not the ones intended.")
+            return "INCONCLUSIVE: the platform rewrote or added Content-Length for " + ", ".join(rewritten)
+        if problems:
+            return "FAIL: function log differs from Revision 11: " + "; ".join(problems)
+        if all_as_expected:
+            positives_ok = all(findings[x]["db_calls"] == 1 for x in ("B8192", "B8193", "BLIE"))
+            if not logs["db_calls_visible"] or not positives_ok:
+                ev.limitation("D4 B9000 'no database call': the receiver's database calls did not appear in the API logs "
+                              "once per request for B8192, B8193 and BLIE, so their absence for B9000 shows nothing.")
+                return ("NOT FULLY PASSED: all four as expected and the function log matches; B9000 'no database call' "
+                        "could not be shown from the logs")
+            if findings["B9000"]["db_calls"] != 0 or logs["db_calls_after_last"]:
+                return "FAIL: function log differs from Revision 11: B9000 was followed by a database call"
+            return "PASS"
+    elif all_as_expected:
+        ev.limitation("D4 B9000: the 'analytics-ingest: too large' line and 'no database call' must come from the function "
+                      f"log, which was not available to this run ({logs['reason']}). D4 is not fully passed without it.")
+    if all_as_expected:
         return "NOT FULLY PASSED: all four as expected; B9000 function-log evidence unavailable"
     diff = [f"{w['request']} ({w['result'][len('differs from Revision 10'):].lstrip(': ') or 'see evidence'})"
             for w in results if w["result"].startswith("differs")]
@@ -1118,6 +1346,7 @@ def suite_d4(ctx):
 
 def suite_d2(ctx):
     ev, i = ctx.ev, ctx.ids
+    started_at = utc_now()
     receiver_present(ctx)
     o_id, c_id = i.random_event(), i.random_event()
     if o_id == c_id:
@@ -1159,15 +1388,30 @@ def suite_d2(ctx):
         wc["category"] = "accepted, exactly one row" if ok_c else "not as expected"
     else:
         wc["category"] = "not run: " + wc["outcome"]
-    ev.doc["results"] = {"D2": {"O": wo, "C": wc,
+    logs = receiver_log_evidence(ctx, started_at, utc_now()) if ("http" in wo or "http" in wc) else \
+        {"status": "unavailable", "reason": "no request was sent"}
+    if logs["status"] == "attributed":
+        by = {r["request"]: r for r in logs["requests"]}
+        for w in (wo, wc):
+            if w["request"] in by:
+                w["function_log"] = by[w["request"]]
+    ev.doc["results"] = {"D2": {"O": wo, "C": wc, "function_log": {k: v for k, v in logs.items() if k != "requests"},
                                 "cancellation": "not verifiable on the hosted platform: server-side cancellation cannot be "
                                 "verified on the hosted platform with the approved probe scope. The local tests B2-2, B2-3, "
                                 "B2-8, B2-9, B2-10 and B2-16 remain the evidence for cancellation behaviour.",
                                 "note": "O is judged only from O's own window and rows; C proves only that the batch format is valid."}}
-    ev.limitation("D2: function log lines for the O and C windows are unavailable to this workflow.")
+    if logs["status"] != "attributed":
+        ev.limitation(f"D2: function log lines for the O and C windows are unavailable to this run ({logs['reason']}).")
     ev.limitation("D2: bytes 'accepted' after the response include data held in network buffers; an early response or a "
                   "closed connection does not show where the stream was abandoned (Revision 10).")
-    return f"O: {o_cat}; C: {wc['category']}; cancellation: not verifiable on the hosted platform"
+    text = f"O: {o_cat}; C: {wc['category']}; cancellation: not verifiable on the hosted platform"
+    # Revision 11 "Verified means": every row's evidence captured, function log excerpts included, outcomes in all three
+    # dimensions. Only the expected categories with attributed log evidence are reported as verified.
+    if o_cat == "1. Rejected, nothing inserted" and wc["category"] == "accepted, exactly one row":
+        if logs["status"] == "attributed" and "function_log" in wo and "function_log" in wc:
+            return "VERIFIED: " + text
+        return "NOT FULLY VERIFIED: function-log evidence unavailable; " + text
+    return text
 
 
 def lock_parts(key):
@@ -1621,6 +1865,17 @@ def run_suite(ctx):
 
 
 # ---------------------------------------------------------------- command line (workflow use only)
+def exit_code(verdict):
+    """0: PASS (or, for D2, VERIFIED). 3: every observed result is as expected but required evidence (the function log)
+    was unavailable - still NOT a pass. 2: any other verdict (fail, inconclusive, not determined, not run)."""
+    v = str(verdict)
+    if v == "PASS" or v.startswith("VERIFIED: "):
+        return 0
+    if v.startswith("NOT FULLY PASSED: all four as expected") or v.startswith("NOT FULLY VERIFIED: "):
+        return 3
+    return 2
+
+
 def main(env=None):
     env = dict(os.environ if env is None else env)
     out_dir = env.get("HV_OUT", "")
@@ -1628,7 +1883,7 @@ def main(env=None):
                    "run_url": env.get("HV_RUN_URL"), "commit": env.get("GITHUB_SHA"), "repository": env.get("GITHUB_REPOSITORY"),
                    "test_project_ref": env.get("EXPECTED_TEST_REF"), "approval_gate": env.get("HV_APPROVAL_RESULT"),
                    "tls_database": env.get("HV_TLS_RESULT"), "origin": env.get("ANALYTICS_TEST_ORIGIN")})
-    forbidden = [env.get("HV_DB_URL", ""), env.get("SUPABASE_ACCESS_TOKEN", "")]
+    forbidden = [env.get("HV_DB_URL", ""), env.get("SUPABASE_ACCESS_TOKEN", ""), env.get(LOGS_TOKEN_ENV, "")]
     m = re.match(r"^postgres(?:ql)?://[^:/@]+:([^@]+)@", env.get("HV_DB_URL", ""))
     if m:
         from urllib.parse import unquote
@@ -1642,7 +1897,9 @@ def main(env=None):
         ref = check_ref(env.get("EXPECTED_TEST_REF", ""), env.get("CONFIRM_REF", ""))
         origin = check_origin(env.get("ANALYTICS_TEST_ORIGIN", ""), ref) if suite != "P1-P2" else None
         check_prerequisites(suite, env)
-        switch_reader = None
+        switch_reader = logs_reader = None
+        if suite in LOG_SUITES and env.get(LOGS_TOKEN_ENV, ""):
+            logs_reader = make_logs_reader(ref, env[LOGS_TOKEN_ENV])
         if suite in SWITCH_OFF_SUITES:
             token = env.get("SUPABASE_ACCESS_TOKEN", "")
             if not token:
@@ -1660,9 +1917,9 @@ def main(env=None):
         assert_tls(conn, ca)
         ev.step("database_connected", tls="verify-full against the pinned Supabase roots")
         ctx = Ctx(suite, env["GITHUB_RUN_ID"], origin, target, ev, DB(conn, ev, "main"), env["HV_DB_URL"], ca, connect,
-                  switch_reader=switch_reader)
+                  switch_reader=switch_reader, logs_reader=logs_reader)
         verdict = run_suite(ctx)
-        code = 0 if verdict == "PASS" else 2
+        code = exit_code(verdict)
     except Refused as e:
         ev.doc["verdict"] = "REFUSED: " + str(e)
         print("HARD FAIL: " + str(e), file=sys.stderr)

@@ -253,6 +253,10 @@ jobs:
           # Read by the runner for one GET of the secret list (names and SHA-256 digests) before and after R2's
           # request; the token and every value received are never printed or stored.
           SUPABASE_ACCESS_TOKEN: ${{ inputs.suite == 'R2' && secrets.SUPABASE_ACCESS_TOKEN || '' }}
+          # D4 and D2 only, OPTIONAL: owner-configured token intended to be staging-project-scoped with only
+          # 'Analytics logs: Read', for read-only GETs of fixed log columns (no addresses, bodies or settings).
+          # Absent: the suite runs as before and reports the function-log evidence as unavailable (never a pass).
+          SUPABASE_LOGS_TOKEN: ${{ (inputs.suite == 'D4' || inputs.suite == 'D2') && secrets.SUPABASE_LOGS_TOKEN || '' }}
         run: |
           . .github/hosted-verification/checks.sh
           [ -n "${DB_PASSWORD:-}" ] || fail "Environment secret STAGING_DB_PASSWORD is not set"
@@ -261,6 +265,7 @@ jobs:
           else
             unset SUPABASE_ACCESS_TOKEN
           fi
+          case "$SUITE" in D4|D2) ;; *) unset SUPABASE_LOGS_TOKEN ;; esac
           CA_FILE="$RUNNER_TEMP/db-ca.pem"
           write_ca "$CA_FILE"
           # Connection string, built here only and masked before anything else is printed (same construction and checks
@@ -280,7 +285,7 @@ jobs:
             HV_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
             HV_APPROVAL_RESULT="$(cat "$RUNNER_TEMP/approval.txt")" HV_TLS_RESULT="$(tail -1 "$RUNNER_TEMP/tls.txt")" \
             "$RUNNER_TEMP/venv/bin/python" -I .github/hosted-verification/hv.py > "$RUNNER_TEMP/runner.out" 2>&1 || rc=$?
-          unset DB_URL SUPABASE_ACCESS_TOKEN
+          unset DB_URL SUPABASE_ACCESS_TOKEN SUPABASE_LOGS_TOKEN
           cat "$RUNNER_TEMP/runner.out"
           {
             echo "### Suite $SUITE - staging project \`$EXPECTED_TEST_REF\`"
@@ -291,6 +296,7 @@ jobs:
           case "$rc" in
             0) echo "Suite $SUITE: PASS. Next: report to the owner and STOP." ;;
             2) fail "suite $SUITE finished with a verdict other than PASS (see the evidence)" ;;
+            3) fail "suite $SUITE: INCOMPLETE - every observed result was as expected, but the function-log evidence Revision 11 requires was unavailable to this run. NOT a pass (see the evidence)" ;;
             *) fail "suite $SUITE was refused or failed (status $rc; see above)" ;;
           esac
 

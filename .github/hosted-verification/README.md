@@ -45,8 +45,9 @@ validation workflows, with `cancel-in-progress: false`. In GitHub's rules, that 
 So start one staging run at a time. The "no other run" check above is a point-in-time check made twice per run
 (before and after approval); it is not an atomic lock.
 
-Exit status: `0` = PASS, `2` = the suite ran and the verdict is anything else, `1` = refused or error. A run that is not
-PASS shows red, so its verdict gets read.
+Exit status: `0` = PASS (D2: VERIFIED); `3` = INCOMPLETE: every observed result as expected, but the function-log
+evidence Revision 11 requires was unavailable (still not a pass); `2` = the suite ran and the verdict is anything else;
+`1` = refused or error. Every run that is not `0` shows red, so its verdict gets read.
 
 ## Suites (one per run; no "all" option)
 
@@ -160,8 +161,38 @@ name, digest and timestamp of every secret the endpoint returns. It:
 unchanged totals; the switch still verified OFF afterwards. A stored row or the switch found set afterwards is **FAIL**;
 another traffic source, a rate limit, or a failed re-read is **INCONCLUSIVE**. Never a pass by default.
 
-**Not covered:** the token cannot read function logs. Revision 11's function-log evidence for the window
-(`analytics-ingest: disabled`) is read separately (dashboard or connector) and reported with the run.
+**Not covered:** this token cannot read function logs (R2 doesn't use `SUPABASE_LOGS_TOKEN`). Revision 11's
+function-log evidence for the window (`analytics-ingest: disabled`) is read separately (dashboard or connector) and
+reported with the run.
+
+## Function-log evidence (D4, D2)
+
+Revision 11 asks D4 for the receiver's function log per request (B9000: `analytics-ingest: too large` and **no database
+call**; the other three: **no log line**), and D2 for the log lines of the O and C windows. The runner reads them itself
+when the optional environment secret **`SUPABASE_LOGS_TOKEN`** (in `staging-db`) is set: a Supabase access token with
+only the **Analytics logs: Read** permission (fine-grained `analytics_logs_read`). It reaches the D4 and D2 runs only.
+
+- **Endpoint:** read-only `GET https://api.supabase.com/v1/projects/<TEST_REF>/analytics/endpoints/logs` (ClickHouse
+  SQL; at most 24 hours per query, rounded to the minute). The range is the suite's own span plus 90 s each side.
+- **Columns:** fixed. Time, request id, method, path, status, the `Content-Length` the platform delivered to the
+  function, and the function's own messages (`event_type` = Log). Never addresses, locations, user agents or bodies; a
+  message that looks like an address is withheld. The token is on the evidence never-write list.
+- **Waiting:** the logs arrive after a delay, so the runner waits until 90 s after the last request, then polls every
+  15 s for up to 5 minutes until every request it sent appears.
+- **Attribution is exact or not made.** The logs must show exactly as many receiver requests as the run sent, in the
+  same order, with the same methods and statuses (and the same request id where the response carried one). More
+  requests than sent: another traffic source, not attributed.
+- **"No database call"** is shown from the API logs: the receiver's `analytics_ingest` call is a PostgREST request.
+  B8192, B8193 and BLIE are the positive control (each must show exactly one call). If they don't, the absence for
+  B9000 proves nothing and D4 stays NOT FULLY PASSED.
+- **Results:**
+  - D4 **PASS** (exit 0) only when all four requests are as expected *and* the log matches Revision 11's table.
+  - A different line, a missing `too large`, or a database call after B9000 is **FAIL** (exit 2).
+  - If the log shows the platform delivered a different `Content-Length` than was sent (for example it added one to
+    the chunked B8193), Revision 11 says that request "isn't the one intended": **INCONCLUSIVE** (exit 2).
+  - D2 **VERIFIED** (exit 0) only with O "1. Rejected, nothing inserted", C accepted, and both windows' log lines
+    attributed (Revision 11 "Verified means"). Cancellation stays "not verifiable on the hosted platform".
+  - Expected results without usable logs: **exit 3**. The run is still red, labelled INCOMPLETE, never a pass.
 
 ## Synthetic IDs (T10)
 
@@ -229,10 +260,10 @@ contract is an A4 assumption for the owner to confirm in A9.**
     connection, and logs the parse error. The unmodified receiver answers 204, with `bad_batch` +1 and no row.
   - How the hosted platform treats the trailing bytes is unknown until A10. Its status is reported literally, and
     400 is never accepted.
-- **D4 B9000:** this workflow cannot read Edge Function logs. D4 is therefore reported as "NOT FULLY PASSED … B9000
-  function-log evidence unavailable" at best.
-- **D2:** cancellation is **not verifiable on the hosted platform** (Revision 10). The function logs for the O and C
-  windows are unavailable.
+- **D4 B9000 and D2 logs:** without `SUPABASE_LOGS_TOKEN` (or when the logs can't be read or attributed), D4 is at
+  best "NOT FULLY PASSED … B9000 function-log evidence unavailable" and D2 at best "NOT FULLY VERIFIED: function-log
+  evidence unavailable; …" (exit 3). See "Function-log evidence (D4, D2)".
+- **D2:** cancellation is **not verifiable on the hosted platform** (Revision 10), with or without the logs.
 - **P2:** shows defaults only.
 
 ## Local tests (no network beyond 127.0.0.1)

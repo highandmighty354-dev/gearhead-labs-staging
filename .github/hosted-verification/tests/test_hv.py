@@ -921,7 +921,9 @@ class Integration(unittest.TestCase):
     def test_d2(self):
         ctx, st, ev = self.mk("D2")
         v = hv.run_suite(ctx)
-        self.assertEqual(v, "O: 1. Rejected, nothing inserted; C: accepted, exactly one row; cancellation: not verifiable on the hosted platform")
+        self.assertEqual(v, "NOT FULLY VERIFIED: function-log evidence unavailable; "
+                            "O: 1. Rejected, nothing inserted; C: accepted, exactly one row; cancellation: not verifiable on the hosted platform")
+        self.assertEqual(hv.exit_code(v), 3, "expected outcomes without the log evidence: incomplete, never a pass")
         o = ev.doc["results"]["D2"]["O"]
         self.assertEqual(o["bytes"]["intended_total"], 10485760)
         self.assertIsNotNone(o["bytes"]["written_when_response_arrived"])
@@ -1189,7 +1191,8 @@ class RealReceiver(Integration):
 
     def test_d2(self):
         ctx, _, ev = self.mk("D2")
-        self.assertEqual(hv.run_suite(ctx), "O: 1. Rejected, nothing inserted; C: accepted, exactly one row; "
+        self.assertEqual(hv.run_suite(ctx), "NOT FULLY VERIFIED: function-log evidence unavailable; "
+                                            "O: 1. Rejected, nothing inserted; C: accepted, exactly one row; "
                                             "cancellation: not verifiable on the hosted platform")
         print("\n    D2 real-receiver bytes:", json.dumps(ev.doc["results"]["D2"]["O"]["bytes"]), file=sys.stderr)
 
@@ -1281,6 +1284,217 @@ class RealProbeEdge(RealProbe):
         failed = [x for x in doc["results"] if not x["ok"]]
         self.assertEqual(failed, [])
         self.assertGreaterEqual(len(doc["results"]), 16)
+
+
+class FakeLogs:
+    """Stands in for the Management API logs endpoint. Builds the rows the hosted platform would show for the requests
+    this run actually sent (read from the evidence at call time), so the tests exercise hv's attribution and comparison.
+    Knobs change one fact at a time to show each rule refuses or limits."""
+
+    def __init__(self, ctx, lines=None, added_length=None, rpc=True, extra_request=False, rpc_after_last=False,
+                 lag_calls=0, status=200, message_extra=None):
+        self.ctx, self.calls = ctx, []
+        self.lines = {"B9000": ["analytics-ingest: too large\n"]} if lines is None else lines
+        self.added_length, self.rpc, self.extra, self.rpc_after_last = added_length or {}, rpc, extra_request, rpc_after_last
+        self.lag_calls, self.status, self.message_extra = lag_calls, status, message_extra
+        self.rids = {}
+
+    def __call__(self, ref, token, sql, start, end):
+        self.calls.append((ref, token, sql, start, end))
+        if self.status != 200:
+            return self.status, b'{"message":"forbidden"}'
+        sent = [r for r in self.ctx.ev.doc["requests"] if r.get("path") == self.ctx.target.receiver_path()]
+        if self.extra:
+            sent = sent + [{"request": "someone-else", "method": "POST", "status": 204, "content_length_sent": 50}]
+        edge, fn, t = [], [], 0
+        for k, r in enumerate(sent):
+            rid = self.rids.setdefault(r["request"], "01a22a74-405c-7fd8-bf2e-%012x" % (k + 1))
+            label = r["request"].replace("D2-", "")
+            if self.rpc and r["method"] == "POST" and label not in ("B9000",) and r["request"] != "someone-else":
+                t += 1
+                edge.append({"timestamp": f"2026-12-01T10:00:{t:02d}.000000", "source": "edge_logs", "rid": "x",
+                             "method": "POST", "path": "/rest/v1/rpc/analytics_ingest", "status": "200", "content_length": "400"})
+            t += 1
+            cl = self.added_length.get(r["request"], r.get("content_length_sent"))
+            edge.append({"timestamp": f"2026-12-01T10:00:{t:02d}.000000", "source": "function_edge_logs", "rid": rid,
+                         "method": r["method"], "path": self.ctx.target.receiver_path(), "status": str(r.get("status")),
+                         "content_length": "" if cl is None else str(cl)})
+            fn.append({"timestamp": f"2026-12-01T10:00:{t:02d}.000000", "rid": rid, "event_type": "Boot", "event_message": "booted (time: 26ms)"})
+            for m in self.lines.get(r["request"], []):
+                fn.append({"timestamp": f"2026-12-01T10:00:{t:02d}.000000", "rid": rid, "event_type": "Log", "event_message": m})
+        if self.rpc_after_last:
+            edge.append({"timestamp": "2026-12-01T10:00:59.000000", "source": "edge_logs", "rid": "x", "method": "POST",
+                         "path": "/rest/v1/rpc/analytics_ingest", "status": "200", "content_length": "400"})
+        if "function_logs" in sql:
+            rows = fn
+        else:
+            n_edge = len([c for c in self.calls if "function_logs" not in c[2]])
+            fe_keep = max(0, len([e for e in edge if e["source"] == "function_edge_logs"]) - 2) if n_edge <= self.lag_calls else None
+            rows = edge
+            if fe_keep is not None:
+                rows, seen = [], 0
+                for e in edge:
+                    if e["source"] == "function_edge_logs":
+                        seen += 1
+                        if seen > fe_keep:
+                            continue
+                    rows.append(e)
+        return 200, json.dumps({"result": rows, "error": None}).encode()
+
+
+class LogEvidenceUnit(unittest.TestCase):
+    def test_exit_codes(self):
+        self.assertEqual(hv.exit_code("PASS"), 0)
+        self.assertEqual(hv.exit_code("VERIFIED: O: 1. Rejected, nothing inserted; C: accepted, exactly one row; x"), 0)
+        self.assertEqual(hv.exit_code("NOT FULLY PASSED: all four as expected; B9000 function-log evidence unavailable"), 3)
+        self.assertEqual(hv.exit_code("NOT FULLY PASSED: all four as expected and the function log matches; B9000 "
+                                      "'no database call' could not be shown from the logs"), 3)
+        self.assertEqual(hv.exit_code("NOT FULLY VERIFIED: function-log evidence unavailable; O: ..."), 3)
+        for v in ("FAIL: x", "INCONCLUSIVE", "INCONCLUSIVE: the platform rewrote", "NOT DETERMINED", "NOT RUN",
+                  "O: 3. Not determined; C: accepted, exactly one row; cancellation: not verifiable on the hosted platform",
+                  "pass", "PASS ", "REFUSED: x"):
+            self.assertEqual(hv.exit_code(v), 2, v)
+
+    def test_logs_path(self):
+        p = hv.mgmt_logs_path(REF, "select 1 from logs", "2026-12-01T10:00:00Z", "2026-12-01T10:05:00Z")
+        self.assertTrue(p.startswith(f"/v1/projects/{REF}/analytics/endpoints/logs?sql=select+1+from+logs&"), p)
+        self.assertIn("iso_timestamp_start=2026-12-01T10%3A00%3A00Z", p)
+        for bad in (hv.PRODUCTION_REF, "ABC", ""):
+            with self.assertRaisesRegex(hv.Refused, "PRODUCTION|invalid"):
+                hv.mgmt_logs_path(bad, "select 1", "a", "b")
+
+    def test_reader_errors_are_limits_not_refusals(self):
+        for status, body, msg in [(401, b"{}", "Analytics logs: Read"), (403, b"{}", "Analytics logs: Read"),
+                                  (500, b"{}", "HTTP 500"), (200, b"nope", "not JSON"),
+                                  (200, b'{"result": null, "error": {"message": "bad"}}', "error"),
+                                  (200, b'{"result": [1]}', "shape"), (200, b"x" * (hv.MGMT_MAX_BYTES + 1), "too large")]:
+            read = hv.make_logs_reader(REF, "tok", fetch=lambda *a, s=status, b=body: (s, b))
+            with self.assertRaisesRegex(hv.LogsUnavailable, msg):
+                read("select 1", "a", "b")
+        read = hv.make_logs_reader(REF, "tok", fetch=lambda *a: (_ for _ in ()).throw(OSError("10.0.0.1 secret")))
+        with self.assertRaises(hv.LogsUnavailable) as cm:
+            read("select 1", "a", "b")
+        self.assertNotIn("10.0.0.1", str(cm.exception), "only the error type is reported")
+        for bad in ("", "a b", "tok\n"):
+            with self.assertRaisesRegex(hv.Refused, "malformed"):
+                hv.make_logs_reader(REF, bad)
+
+    def test_queries_select_fixed_columns_only(self):
+        e = hv.edge_sql("/functions/v1/analytics-ingest")
+        f = hv.function_sql(["01a22a74-405c-7fd8-bf2e-c91ac61b3eea"])
+        for q in (e, f):
+            self.assertNotRegex(q, r"(?i)select \*|cf_connecting_ip|x_real_ip|x_forwarded_for|user_agent|request\.cf|postal|city")
+        with self.assertRaises(hv.LogsUnavailable):
+            hv.function_sql(["01a22a74-405c-7fd8-bf2e-c91ac61b3eea') or (1=1"])
+        with self.assertRaises(hv.LogsUnavailable):
+            hv.function_sql([])
+
+    def test_logs_only_for_d4_d2_and_token_never_written(self):
+        self.assertEqual(hv.LOG_SUITES, {"D4", "D2"})
+        src = open(hv.__file__).read()
+        self.assertIn('env.get(LOGS_TOKEN_ENV, "")]', src.split("forbidden = [", 1)[1].split("\n", 1)[0],
+                      "the logs token is on the evidence never-write list")
+        self.assertIn("if suite in LOG_SUITES and env.get(LOGS_TOKEN_ENV", src)
+
+
+@unittest.skipUnless(PG and PG_ADMIN, "needs HV_TEST_PG_URL and HV_TEST_PG_ADMIN_URL (local PostgreSQL 17)")
+class LogEvidence(unittest.TestCase):
+    """D4 and D2 with function-log evidence: attribution, Revision 11's D4 log column, and every way it is limited."""
+
+    def setUp(self):
+        self._saved = (hv.LOG_PAD_S, hv.LOG_POLL_S, hv.LOG_WAIT_S)
+        hv.LOG_PAD_S, hv.LOG_POLL_S, hv.LOG_WAIT_S = 0.0, 0.0, 5.0
+        import psycopg
+        with psycopg.connect(PG_ADMIN, autocommit=True) as c:
+            c.execute("DELETE FROM public.analytics_rate")
+
+    def tearDown(self):
+        hv.LOG_PAD_S, hv.LOG_POLL_S, hv.LOG_WAIT_S = self._saved
+
+    def run_with(self, suite, token="sbp_test_logs_token_0123456789", **fake_kw):
+        ctx, st, ev = Integration.mk(self, suite)
+        fake = FakeLogs(ctx, **fake_kw)
+        ctx.logs_reader = hv.make_logs_reader(REF, token, fetch=fake)
+        v = hv.run_suite(ctx)
+        d = tempfile.mkdtemp()
+        p1, p2 = ev.write(d, [token])
+        text = open(p1).read() + open(p2).read()
+        self.assertNotIn(token, text)
+        self.assertNotRegex(text, r"\b10\.20\.30\.40\b")
+        return v, ev, fake
+
+    def test_d4_pass_with_matching_log(self):
+        v, ev, fake = self.run_with("D4")
+        self.assertEqual(v, "PASS")
+        self.assertEqual(hv.exit_code(v), 0)
+        f = ev.doc["results"]["D4"]["function_log_findings"]
+        self.assertEqual(f["B9000"]["log_lines"], ["analytics-ingest: too large"])
+        self.assertEqual([f[x]["db_calls"] for x in ("B8192", "B8193", "BLIE", "B9000")], [1, 1, 1, 0])
+        self.assertEqual(f["BLIE"]["content_length_delivered"], "100")
+        self.assertIsNone(f["B8192"]["content_length_delivered"])
+        self.assertTrue(all(c[0] == REF for c in fake.calls))
+        self.assertFalse(any("D4 B9000" in x for x in ev.doc["limitations"]))
+
+    def test_d4_missing_too_large_line_is_fail(self):
+        v, _, _ = self.run_with("D4", lines={})
+        self.assertTrue(v.startswith("FAIL: function log differs from Revision 11: B9000"), v)
+
+    def test_d4_unexpected_line_is_fail(self):
+        v, _, _ = self.run_with("D4", lines={"B9000": ["analytics-ingest: too large"], "B8193": ["analytics-ingest: unexpected TypeError"]})
+        self.assertTrue(v.startswith("FAIL: function log differs from Revision 11: B8193"), v)
+
+    def test_d4_platform_added_length_is_inconclusive(self):
+        v, ev, _ = self.run_with("D4", added_length={"B8193": 8193})
+        self.assertEqual(v, "INCONCLUSIVE: the platform rewrote or added Content-Length for B8193")
+        self.assertEqual(hv.exit_code(v), 2)
+
+    def test_d4_extra_traffic_not_attributed(self):
+        v, ev, _ = self.run_with("D4", extra_request=True)
+        self.assertEqual(v, "NOT FULLY PASSED: all four as expected; B9000 function-log evidence unavailable")
+        self.assertEqual(ev.doc["results"]["D4"]["function_log"]["status"], "not attributable")
+        self.assertIn("another traffic source", ev.doc["results"]["D4"]["function_log"]["reason"])
+
+    def test_d4_token_refused_is_incomplete_not_pass(self):
+        v, ev, _ = self.run_with("D4", status=403)
+        self.assertEqual(hv.exit_code(v), 3)
+        self.assertIn("Analytics logs: Read", ev.doc["results"]["D4"]["function_log"]["reason"])
+        self.assertTrue(any("D4 B9000" in x for x in ev.doc["limitations"]))
+
+    def test_d4_db_calls_invisible_is_incomplete(self):
+        v, ev, _ = self.run_with("D4", rpc=False)
+        self.assertEqual(v, "NOT FULLY PASSED: all four as expected and the function log matches; B9000 'no database call' "
+                            "could not be shown from the logs")
+        self.assertEqual(hv.exit_code(v), 3)
+
+    def test_d4_db_call_after_b9000_is_fail(self):
+        v, _, _ = self.run_with("D4", rpc_after_last=True)
+        self.assertEqual(v, "FAIL: function log differs from Revision 11: B9000 was followed by a database call")
+
+    def test_d4_waits_for_late_log_lines(self):
+        v, _, fake = self.run_with("D4", lag_calls=2)
+        self.assertEqual(v, "PASS")
+        self.assertGreaterEqual(len([c for c in fake.calls if "function_logs" not in c[2]]), 3)
+
+    def test_d4_address_in_a_log_line_is_withheld(self):
+        v, ev, _ = self.run_with("D4", lines={"B9000": ["analytics-ingest: too large"], "BLIE": ["from 10.20.30.40"]})
+        self.assertTrue(v.startswith("FAIL"), v)
+        self.assertEqual(ev.doc["results"]["D4"]["function_log_findings"]["BLIE"]["log_lines"],
+                         ["[withheld: looked like an address]"])
+
+    def test_d2_verified_with_log(self):
+        v, ev, _ = self.run_with("D2", lines={})
+        self.assertEqual(v, "VERIFIED: O: 1. Rejected, nothing inserted; C: accepted, exactly one row; "
+                            "cancellation: not verifiable on the hosted platform")
+        self.assertEqual(hv.exit_code(v), 0)
+        r = ev.doc["results"]["D2"]
+        self.assertEqual(r["function_log"]["status"], "attributed")
+        self.assertEqual(r["O"]["function_log"]["request"], "D2-O")
+        self.assertIn("not verifiable on the hosted platform", r["cancellation"])
+
+    def test_d2_without_log_is_not_verified(self):
+        v, _, _ = self.run_with("D2", status=401)
+        self.assertTrue(v.startswith("NOT FULLY VERIFIED: function-log evidence unavailable; O: 1."), v)
+        self.assertEqual(hv.exit_code(v), 3)
 
 
 class _Requests:
