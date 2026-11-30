@@ -212,7 +212,9 @@ const addDays = (d, n) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t
 
   await check('the dashboard is not linked from the public site and is marked noindex', async () => {
     const html = fs.readFileSync(path.join(REPO, 'owner', 'analytics.html'), 'utf8');
-    ok(/<meta name="robots" content="noindex,nofollow,noarchive">/.test(html), 'noindex');
+    // Staging rule A4 (.github/validation/site_check.mjs): exactly one robots directive, and it is exactly "noindex".
+    ok(/<meta name="robots" content="noindex">/.test(html), 'noindex');
+    eq((html.match(/<meta\b[^>]*name=["']?robots/gi) || []).length, 1, 'exactly one robots tag');
     const pub = ['index.html', 'app-shell.js', 'premium/shell.js', 'sitemap.xml', 'F1_12_4_Gearhead_Labs_Automotive_Math_Encyclopedia_Universal_batch9_1.html']
       .filter(f => fs.existsSync(path.join(REPO, f))).filter(f => fs.readFileSync(path.join(REPO, f), 'utf8').includes('owner/analytics'));
     eq(pub, [], 'public files linking to the dashboard');
