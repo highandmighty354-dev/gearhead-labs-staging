@@ -31,14 +31,21 @@ Revision 11 lists magic-link sign-in as out of its scope (section 8, item 6), so
 1. **Allow the sign-in link back to the staging page.** In the Supabase dashboard, staging project, go to
    Authentication, then URL Configuration. Add the Redirect URL
    `https://highandmighty354-dev.github.io/gearhead-labs-staging/owner/analytics.html`.
-2. **Create your staging login.** Go to Authentication, then Users, then Add user, and invite your email. The page never
-   creates accounts: it signs in with `shouldCreateUser: false`.
+2. **Create your staging login.** Go to Authentication, then Users, then Add user, then **Create new user**. Enter your
+   email and any strong password; the dashboard never uses passwords. Tick **Auto Confirm User** if it is offered. Prefer
+   this to "Invite user": an invite link lands on the project's Site URL, not on this page. The page itself never creates
+   accounts: it signs in with `shouldCreateUser: false`, so the user must already exist and be confirmed.
 3. **Make that user an analytics owner.** Go to Table Editor, then `analytics_owners`, then Insert row. Set `user_id` to
    your user's ID (copy it from the Users list) and save. This is a database write, so it is yours to make.
 4. Open the page, request the sign-in email, follow the link, and set **Data** to **Test**. Staging only ever holds TEST
    data.
+   Supabase's built-in email sender allows only a few emails per hour; if no email arrives, wait and try once more.
 
 Until the hosted tests below run, the dashboard shows zeros: staging holds no events yet.
+
+Opening the dashboard, or pressing Refresh, first runs `analytics_refresh()`. This is the owner-only rollup that rebuilds
+the aggregate tables (`analytics_sessions`, `analytics_daily`, `analytics_visitors`) from the stored events. It never
+changes raw events. The same rollup also runs from `pg_cron` every 15 minutes.
 
 ## 3. Remaining hosted analytics steps, in Revision 11's order
 
@@ -64,6 +71,12 @@ D4's expected result, from Revision 11: four requests, all 204.
 | `B9000` | not stored, no statistics change, `analytics-ingest: too large` |
 
 Net change: `analytics_events` +1, `bad_batch` +2.
+
+**Expect D4 to show as a failed (red) run even when everything behaves.** The workflow cannot read function logs, so
+D4's best verdict is "NOT FULLY PASSED: all four as expected; B9000 function-log evidence unavailable". That exits
+with status 2, which GitHub shows as a failure. Claude then reads the staging function log (as for R2) for the
+`analytics-ingest: too large` line, and D4 passes only with it. D2 has the same limitation for its O and C windows.
+Any other verdict is a real finding.
 
 **Mistakes to avoid when typing secrets on a phone:**
 
