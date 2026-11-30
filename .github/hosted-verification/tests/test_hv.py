@@ -1203,6 +1203,86 @@ class RealReceiver(Integration):
     test_p4 = test_p4_without_a_cron_run_fails = test_readonly_snapshots_refuse_writes = test_assert_tls_refuses_plaintext = None
 
 
+EDGE_RUNTIME = os.environ.get("HV_TEST_EDGE_RUNTIME")   # path to a Supabase edge-runtime binary (optional)
+
+
+class RealProbe(unittest.TestCase):
+    """A9: hv.py's own D1 and D3 suites against the REAL b1-chunk-probe (supabase/functions/b1-chunk-probe), bound to the
+    run's exact ID, under Node. RealProbeEdge runs the same against the probe inside Supabase's edge-runtime. No database:
+    D1 and D3 never touch it, so the identity checks are skipped by passing no connection."""
+
+    def serve(self, run_id):
+        p = subprocess.Popen(["node", os.path.join(HERE, "real_probe.mjs"), run_id], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(p.kill)
+        return p
+
+    def mk(self, suite, bind="this run"):
+        run_id = next_run_id()
+        bound = {"this run": f"hv-{run_id}", "other run": f"hv-{int(run_id) + 1}", "locked": "locked"}[bind]
+        p = self.serve(bound)
+        line = p.stdout.readline().strip()
+        self.assertTrue(line.startswith("PORT "), line)
+        ev = hv.Evidence({"suite": suite, "run_id": run_id})
+        return hv.Ctx(suite, run_id, ORIGIN, hv.Target("http", "127.0.0.1", int(line.split()[1])), ev), ev
+
+    def test_d1_passes_against_the_real_probe(self):
+        ctx, ev = self.mk("D1")
+        self.assertEqual(hv.run_suite(ctx), "PASS")
+        cases = ev.doc["results"]["D1"]["cases"]
+        self.assertEqual(len(cases), 15)
+        for c in cases:
+            self.assertEqual(c["status"], 200, c["case"])
+            self.assertTrue(c["total_equals_sent"], c["case"])
+            self.assertFalse(c["platform_added_or_changed_length"], c["case"])
+        self.assertEqual(max(c["body_bytes"] for c in cases), 1048576, "the 1 MiB case ran in full")
+
+    def test_d3_passes_against_the_real_probe(self):
+        ctx, ev = self.mk("D3")
+        self.assertEqual(hv.run_suite(ctx), "PASS")
+        cases = ev.doc["results"]["D3"]["cases"]
+        self.assertEqual(len(cases), 8, "6 cases from d3-expected.json + 2 built by the runner")
+        self.assertTrue(all(c["equal_byte_for_byte"] for c in cases))
+        self.assertTrue([c for c in cases if c["case"] == "B2-11-split"][0]["split_chars_decoded_once"])
+
+    def test_probe_bound_to_another_run_is_not_deployed_for_this_run(self):
+        for suite in ("D1", "D3"):
+            ctx, ev = self.mk(suite, bind="other run")
+            with self.assertRaisesRegex(hv.Refused, "not deployed"):
+                hv.run_suite(ctx)
+            self.assertEqual(len(ev.doc["requests"]), 1, "stops after the first 404")
+
+    def test_locked_probe_answers_no_run(self):
+        for suite in ("D1", "D3"):
+            ctx, ev = self.mk(suite, bind="locked")
+            with self.assertRaisesRegex(hv.Refused, "not deployed"):
+                hv.run_suite(ctx)
+            self.assertEqual(ev.doc["requests"][0]["status"], 404)
+
+
+@unittest.skipUnless(EDGE_RUNTIME and os.path.isfile(EDGE_RUNTIME or ""),
+                     "Supabase edge-runtime not configured (HV_TEST_EDGE_RUNTIME = path to the binary)")
+class RealProbeEdge(RealProbe):
+    """The same suites against the real probe deployed as it would ship (bound index.ts + probe.js + shared file) inside
+    Supabase's edge-runtime, plus the behaviour checks (probe/checks.mjs) run inside that runtime."""
+
+    def serve(self, run_id):
+        p = subprocess.Popen(["node", os.path.join(os.path.dirname(HERE), "probe", "edge_serve.mjs"), EDGE_RUNTIME, run_id],
+                             stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (p.terminate(), p.wait(10)))
+        return p
+
+    def test_behaviour_checks_inside_edge_runtime(self):
+        import urllib.request
+        p = self.serve("hv-123")
+        port = int(p.stdout.readline().split()[1])
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/__checks", timeout=300) as r:
+            doc = json.loads(r.read())
+        self.assertIn("supabase-edge-runtime", doc["deno"])
+        failed = [x for x in doc["results"] if not x["ok"]]
+        self.assertEqual(failed, [])
+        self.assertGreaterEqual(len(doc["results"]), 16)
+
+
 class _Requests:
     requests, logs = [], []
 
