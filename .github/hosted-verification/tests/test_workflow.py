@@ -51,8 +51,9 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.jobs["verify"]["needs"], "preflight")
         secret_steps = [(job, s.get("name")) for job in self.jobs for s in self.steps(job) if "secrets." in yaml.safe_dump(s)]
         self.assertEqual(secret_steps, [("verify", "Run suite ${{ inputs.suite }} (the only step that receives the password)")])
-        self.assertEqual(self.text.count("secrets."), 2, "the database password, and the R2-only Supabase token")
-        self.assertEqual(sorted(re.findall(r"secrets\.(\w+)", self.text)), ["STAGING_DB_PASSWORD", "SUPABASE_ACCESS_TOKEN"])
+        self.assertEqual(self.text.count("secrets."), 3, "the database password, the R2-only token, the D4/D2-only logs token")
+        self.assertEqual(sorted(re.findall(r"secrets\.(\w+)", self.text)),
+                         ["STAGING_DB_PASSWORD", "SUPABASE_ACCESS_TOKEN", "SUPABASE_LOGS_TOKEN"])
         self.assertNotRegex(self.text, r"(?i)service_role|SERVICE_ROLE_KEY|apikey")
 
     def test_supabase_token_reaches_r2_only(self):
@@ -73,6 +74,22 @@ class Workflow(unittest.TestCase):
             for s in self.steps(job):
                 if s is not run_step:
                     self.assertNotIn("SUPABASE_ACCESS_TOKEN", yaml.safe_dump(s), f"{job}/{s.get('name')}")
+
+    def test_logs_token_reaches_d4_d2_only_and_incomplete_stays_red(self):
+        run_step = [s for s in self.steps("verify") if s.get("name", "").startswith("Run suite")][0]
+        self.assertEqual(run_step["env"]["SUPABASE_LOGS_TOKEN"],
+                         "${{ (inputs.suite == 'D4' || inputs.suite == 'D2') && secrets.SUPABASE_LOGS_TOKEN || '' }}")
+        run = run_step["run"]
+        self.assertIn("case \"$SUITE\" in D4|D2) ;; *) unset SUPABASE_LOGS_TOKEN ;; esac", run)
+        self.assertIn("unset DB_URL SUPABASE_ACCESS_TOKEN SUPABASE_LOGS_TOKEN", run)
+        for line in re.findall(r"[^\n]*SUPABASE_LOGS_TOKEN[^\n]*", run):
+            self.assertNotRegex(line, r"echo|printf|tee|>>|GITHUB_STEP_SUMMARY|cat ", "never printed or written")
+        self.assertRegex(run, r'\n\s*3\) fail "suite \$SUITE: INCOMPLETE[^"]*NOT a pass', "exit 3 fails the run")
+        self.assertRegex(run, r'\n\s*0\) echo "Suite \$SUITE: PASS', "only exit 0 is reported as a pass")
+        for job in self.jobs:
+            for s in self.steps(job):
+                if s is not run_step:
+                    self.assertNotIn("SUPABASE_LOGS_TOKEN", yaml.safe_dump(s), f"{job}/{s.get('name')}")
 
     def test_no_request_before_approval(self):
         pre = yaml.safe_dump(self.jobs["preflight"])
