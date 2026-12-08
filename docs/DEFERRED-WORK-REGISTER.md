@@ -64,7 +64,7 @@ This is the **single authoritative register** of known defects, deferred improve
 | [GH-DEF-038](#gh-def-038--calculator-search-intermittently-answers-no-calculators-found-for-every-query-multi-word-hyphen--space-and-id-queries-miss) | Calculator search intermittently answers "No calculators found" for every query; multi-word, hyphen / space and id queries miss | VERIFIED CLOSED | High | P1 |
 | [GH-DEF-039](#gh-def-039--upgrade-to-premium-on-a-locked-calculator-loads-the-whole-site-inside-the-calculator-frame) | "Upgrade to Premium" on a locked calculator loads the whole site inside the calculator frame | VERIFIED CLOSED | High | P1 |
 | [GH-DEF-040](#gh-def-040--airflow--power-estimate-computes-torque-at-800-rpm-when-the-rpm-entered-is-lower) | Airflow → Power Estimate computes torque at 800 RPM when the RPM entered is lower | VERIFIED CLOSED | Low | P3 |
-| [GH-DEF-041](#gh-def-041--christmas-tree-timings-registry-entry-gives-the-pro-tree-03-s-to-green-the-page-states-0400-s) | Christmas Tree Timing's registry entry gives the Pro tree 0.3 s to green; the page states 0.400 s | OPEN | Low | P3 |
+| [GH-DEF-041](#gh-def-041--christmas-tree-timings-registry-entry-gives-the-pro-tree-03-s-to-green-the-page-states-0400-s) | Christmas Tree Timing's registry entry gives the Pro tree 0.3 s to green; the page states 0.400 s | FIXED — UNVERIFIED | Low | P3 |
 | [GH-DEF-042](#gh-def-042--the-airflow-vs-rpm-graph-draws-a-curve-for-inputs-engine-airflow-estimation-rejects) | The "Airflow vs RPM" graph draws a curve for inputs Engine Airflow Estimation rejects | VERIFIED CLOSED | Low | P2 |
 | [GH-DEF-043](#gh-def-043--three-engine-build-calculators-still-return-a-number-for-negative-inputs) | Three Engine Build calculators still return a number for negative inputs | OPEN | Low | P3 |
 | [GH-DEF-044](#gh-def-044--pull-ivc-from-cam-card-on-dynamic-compression-does-not-change-the-ivc-box) | "↓ Pull IVC from Cam Card" on Dynamic Compression does not change the IVC box | FIXED — UNVERIFIED | Medium | P2 |
@@ -72,17 +72,17 @@ This is the **single authoritative register** of known defects, deferred improve
 | [GH-DEF-046](#gh-def-046--smoke-limited-fuel-divides-airflow-by-lambda-only-145-too-high) | Smoke-Limited Fuel divides airflow by lambda only (14.5× too high) | FIXED — UNVERIFIED | Critical | P1 |
 | [GH-DEF-047](#gh-def-047--piston-position-returns-r--x-instead-of-the-distance-below-tdc) | Piston Position returns r − x instead of the distance below TDC | FIXED — UNVERIFIED | Critical | P1 |
 | [GH-DEF-048](#gh-def-048--cranking-compression-measures-ivc-from-tdc-and-inverts-the-trapped-stroke) | Cranking Compression measures IVC from TDC and inverts the trapped stroke | FIXED — UNVERIFIED | Critical | P1 |
-| [GH-DEF-049](#gh-def-049--sway-bar-roll-stiffness-uses-arm-length-for-track-misses-raddeg-track-width-has-no-effect) | Sway Bar roll stiffness uses arm length for track, misses rad→deg; Track Width has no effect | OPEN | Critical | P1 |
+| [GH-DEF-049](#gh-def-049--sway-bar-roll-stiffness-uses-arm-length-for-track-misses-raddeg-track-width-has-no-effect) | Sway Bar roll stiffness uses arm length for track, misses rad→deg; Track Width has no effect | FIXED — UNVERIFIED | Critical | P1 |
 | [GH-DEF-050](#gh-def-050--wet-bulb-evaluates-stull-2011-with-f-where-the-formula-needs-c) | Wet Bulb evaluates Stull (2011) with °F where the formula needs °C | FIXED — UNVERIFIED | Critical | P1 |
-| [GH-DEF-051](#gh-def-051--bolt-pattern-4-lug-8-lug-and-fallback-branches-contradict-the-pages-own-measuring-rule) | Bolt Pattern: 4-lug, 8-lug and fallback branches contradict the page's own measuring rule | OPEN | High | P1 |
-| [GH-DEF-052](#gh-def-052--ackermann-angle-uses-wheelbase--2-in-place-of-track-width-and-has-no-track-input) | Ackermann Angle uses wheelbase ÷ 2 in place of track width and has no track input | OPEN | Critical | P2 |
+| [GH-DEF-051](#gh-def-051--bolt-pattern-4-lug-8-lug-and-fallback-branches-contradict-the-pages-own-measuring-rule) | Bolt Pattern: 4-lug, 8-lug and fallback branches contradict the page's own measuring rule | FIXED — UNVERIFIED | High | P1 |
+| [GH-DEF-052](#gh-def-052--ackermann-angle-uses-wheelbase--2-in-place-of-track-width-and-has-no-track-input) | Ackermann Angle uses wheelbase ÷ 2 in place of track width and has no track input | FIXED — UNVERIFIED | Critical | P2 |
 | [GH-DEF-053](#gh-def-053--fuel-line-pressure-loss-divides-roughness-in-inches-by-diameter-in-metres) | Fuel Line Pressure Loss divides roughness in inches by diameter in metres | FIXED — UNVERIFIED | Critical | P1 |
 | [GH-DEF-054](#gh-def-054--simulators-air-density-holds-a-slugft-value-labelled-lbft-and-is-divided-by-32174-again) | Simulators: air density holds a slug/ft³ value labelled lb/ft³ and is divided by 32.174 again | FIXED — UNVERIFIED | Critical | P1 |
 | [GH-DEF-055](#gh-def-055--exhaust-valve-events-use-a-hidden-4-cam-advance-that-the-page-does-not-show) | Exhaust valve events use a hidden 4° cam advance that the page does not show | FIXED — UNVERIFIED | Critical | P2 |
-| [GH-DEF-056](#gh-def-056--e85-blend-removereplace-volume-is-wrong-add-branch-can-exceed-the-tank-with-no-warning) | E85 Blend remove/replace volume is wrong; add branch can exceed the tank with no warning | OPEN | High | P2 |
+| [GH-DEF-056](#gh-def-056--e85-blend-removereplace-volume-is-wrong-add-branch-can-exceed-the-tank-with-no-warning) | E85 Blend remove/replace volume is wrong; add branch can exceed the tank with no warning | FIXED — UNVERIFIED | High | P2 |
 | [GH-DEF-057](#gh-def-057--road-course-fuel-stint-shows-29-laps-for-exactly-30-laps-of-fuel) | Road-course fuel stint shows 29 laps for exactly 30 laps of fuel | FIXED — UNVERIFIED | Critical | P2 |
-| [GH-DEF-058](#gh-def-058--empty-or-non-numeric-required-inputs-silently-fall-back-to-the-coded-default) | Empty or non-numeric required inputs silently fall back to the coded default | OPEN | High | P1 |
-| [GH-DEF-059](#gh-def-059--no-physical-plausibility-limits-results-of-10-and-more-are-shown-with-no-warning) | No physical plausibility limits: results of 10¹² and more are shown with no warning | OPEN | High | P1 |
+| [GH-DEF-058](#gh-def-058--empty-or-non-numeric-required-inputs-silently-fall-back-to-the-coded-default) | Empty or non-numeric required inputs silently fall back to the coded default | FIXED — UNVERIFIED | High | P1 |
+| [GH-DEF-059](#gh-def-059--no-physical-plausibility-limits-results-of-10-and-more-are-shown-with-no-warning) | No physical plausibility limits: results of 10¹² and more are shown with no warning | FIXED — UNVERIFIED | High | P1 |
 | [GH-DEF-060](#gh-def-060--engine-self-test-asserted-three-defective-formulas-so-it-passed-a-wrong-engine) | Engine self-test asserted three defective formulas, so it passed a wrong engine | FIXED — UNVERIFIED | High | P0 |
 | [GH-DEF-061](#gh-def-061--no-automated-test-gate-regression-suites-never-ran-on-pull-requests) | No automated test gate: regression suites never ran on pull requests | FIXED — UNVERIFIED | High | P0 |
 | [GH-DEF-062](#gh-def-062--top-speed-simulator-drag--rolling-shows-the-drag-at-the-last-speed-tested-not-at-the-reported-top-speed) | Top Speed simulator: "Drag + Rolling" shows the drag at the last speed tested, not at the reported top speed | FIXED — UNVERIFIED | Medium | P2 |
@@ -95,6 +95,11 @@ This is the **single authoritative register** of known defects, deferred improve
 | [GH-DEF-069](#gh-def-069--a-cam-page-reached-via-another-page-shows-stale-remembered-boxes-and-writes-them-back-over-the-shared-cam) | A cam page reached via another page shows stale remembered boxes and writes them back over the shared cam | FIXED — UNVERIFIED | High | P2 |
 | [GH-DEF-070](#gh-def-070--head-flow-curve-a-remembered-flow-value-can-be-shown-and-written-back-over-newer-shared-flow-data) | Head Flow Curve: a remembered flow value can be shown and written back over newer shared flow data | OPEN | Medium | P3 |
 | [GH-DEF-071](#gh-def-071--cam-and-head-flow-pages-left-open-in-one-tab-overwrite-newer-values-saved-in-another-tab) | Cam and head-flow pages left open in one tab overwrite newer values saved in another tab | OPEN | Medium | P3 |
+| [GH-DEF-072](#gh-def-072--wire-gauge-undersizes-cable-on-high-current-circuits-and-oversizes-it-on-small-ones) | Wire Gauge undersizes cable on high-current circuits and oversizes it on small ones | FIXED — UNVERIFIED | Critical | P1 |
+| [GH-DEF-073](#gh-def-073--lease-vs-buy-subtracts-a-hidden-40--of-price-as-the-bought-cars-end-value-ignoring-the-residual-entered) | Lease vs Buy subtracts a hidden 40 % of price as the bought car's end value, ignoring the residual entered | FIXED — UNVERIFIED | High | P2 |
+| [GH-DEF-074](#gh-def-074--stripe-win-margin-converts-the-time-gap-to-distance-at-a-fixed-60-mph) | Stripe Win Margin converts the time gap to distance at a fixed ~60 mph | FIXED — UNVERIFIED | Medium | P3 |
+| [GH-DEF-075](#gh-def-075--universal-unit-converter-resets-to-length-and-clears-the-answer-when-a-value-is-typed) | Universal Unit Converter resets to Length and clears the answer when a value is typed | FIXED — UNVERIFIED | Medium | P3 |
+| [GH-DEF-076](#gh-def-076--oil-clearance-flow-used-the-diametral-clearance-as-the-gap-height) | Oil Clearance Flow used the diametral clearance as the gap height | FIXED — UNVERIFIED | Medium | P2 |
 | [GH-IMP-001](#gh-imp-001--energy-in-ft-lb-is-labelled-nm-rather-than-j-in-metric) | Energy in ft-lb is labelled "N·m" rather than "J" in Metric | VERIFIED CLOSED | Low | P3 |
 | [GH-IMP-002](#gh-imp-002--yaw-inertia-and-polar-moment-of-inertia-ignore-the-unit-toggle) | Yaw Inertia and Polar Moment of Inertia ignore the unit toggle | DEFERRED | Low | P3 |
 | [GH-IMP-003](#gh-imp-003--hpfromspecs-could-add-the-torque-output-its-free-sibling-has) | `hp_from_specs` could add the Torque output its Free sibling has | DEFERRED | Low | P3 |
@@ -148,7 +153,7 @@ This is the **single authoritative register** of known defects, deferred improve
 | [GH-FUT-004](#gh-fut-004--batch-16-workbenches-6) | Batch 16: Workbenches (6) | APPROVED | n/a | P3 |
 | [GH-FUT-005](#gh-fut-005--batches-12-diesel-and-15-performance--simulation-have-no-approved-items) | Batches 12 (Diesel) and 15 (Performance / Simulation) have no approved items | DEFERRED | n/a | Deferred |
 | [GH-FUT-006](#gh-fut-006--make-some-of-the-29-render-only-calculators-saveable) | Make some of the 29 render-only calculators saveable | DEFERRED | n/a | Deferred |
-| [GH-FUT-007](#gh-fut-007--stripe-billing) | Stripe billing | DEFERRED | n/a | Deferred |
+| [GH-FUT-007](#gh-fut-007--stripe-billing) | Stripe billing | IN PROGRESS | n/a | Deferred |
 | [GH-FUT-008](#gh-fut-008--projects-decision-p-3) | Projects (decision P-3) | DEFERRED | n/a | Deferred |
 | [GH-FUT-009](#gh-fut-009--migrate-e01e14-into-ghengine) | Migrate E01–E14 into `GH_ENGINE` | DEFERRED | n/a | Deferred |
 | [GH-FUT-010](#gh-fut-010--task-4-certification-gates) | Task 4 certification gates | OPEN | n/a | P2 |
@@ -1352,7 +1357,7 @@ This is the **single authoritative register** of known defects, deferred improve
   - 2026-10-23 — closed: verified live on the published site after the release (evidence in the 2026-10-23 verification result: tests on `78a166f`, full browser regression 46/46, live files byte-identical to `e5f86ba`, live 600 RPM and 6500 RPM values, validation and Formula card checked). Status VERIFIED CLOSED.
 
 ### GH-DEF-041 — Christmas Tree Timing's registry entry gives the Pro tree 0.3 s to green; the page states 0.400 s
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** Low (the page the visitor sees is correct; the registry entry, which would be used by a saved calculation, is wrong)
 - **Priority:** P3
 - **Description:** `GH_LEGACY_FORMULAS.christmas_tree` returns "Total Tree Time to Green (Pro tree)" = `0.1 * 3` = 0.3 s. The Christmas Tree Timing page (`RENDERS.christmas_tree`) shows no result row, only text, and states: "All 3 large amber bulbs flash together at T=0 • Green light at T=0.400 sec • Perfect reaction time = 0.400 sec". 0.400 s is the standard Pro tree, so the registry entry is the one in error.
@@ -1370,17 +1375,15 @@ This is the **single authoritative register** of known defects, deferred improve
   - this changes a production-seeded fingerprint, so it needs a reviewed `formula_versions` migration, as for GH-ENG-014 / 0408 and for 0409 (the Fuel Pump row, applied to production on 2026-10-22).
 - **Dependencies:** A formula-version migration (owner authorization).
 - **Revisit:** With the next formula-version migration.
-- **Commits:** None.
-- **Tests:** Proposed:
-  - the registry returns 0.400 s (Pro) and 1.5 s (Sportsman, if carried) against the published NHRA tree timing;
-  - the registry-agreement baseline entry is reviewed again;
-  - `formula-fingerprints` records the new version.
+- **Commits:** on `feature/calculator-pages-stage2-free` (not merged). Formula version fv1-3021c67d → fv1-f1cd1220, row in migration 0412 (applied to production 2026-12-06 on the owner\'s direction).
+- **Tests:** KA-86, KA-87 (registry), KA-88 (page); two engine self-test rows; formula-fingerprints VERSIONED.
 - **Docs:** This entry.
 - **Verification:**
   1. The registry returns the stated times.
   2. Fingerprint and migration recorded.
   3. Full regression passes.
 - **History:** 2026-10-21 — found in the M1 review; kept out of PR #12.
+  2026-12-05 — repaired as proposed during calculator-page Stage 2 (owner direction 2026-12-05): the tree type is a registry option; outputs "Green Light After First Amber" (0.400 s Pro, 1.500 s Sportsman) and "Perfect Reaction Time" (0.400 / 0.500 s), both now result rows on the page; the unused 0.1 × 3 total is removed.
 
 ### GH-DEF-042 — The "Airflow vs RPM" graph draws a curve for inputs Engine Airflow Estimation rejects
 - **Status:** VERIFIED CLOSED
@@ -1580,22 +1583,23 @@ This is the **single authoritative register** of known defects, deferred improve
   2026-11-18 — repaired in Stage 2 (850331c). 10.5 / 6.0 / 3.75 / 40°, γ 1.32: 9.079 / 270 → 9.699 :1 / 295 psi; 9.5 / 6.5 / 4.0 / 60°: 6.876 / 187 → 7.874 / 224 psi. Red/green: the listed cases fail on `main` `b58e1f0` (the engine the live site serves, deployment `d25afa2`) and pass on 850331c; isolation: going from the previous commit to 850331c changes only these cases. Regression on the branch head (ceeb32c): all 51 suites of `run-browser-tests.sh` pass (the 2-hour run was stopped by its time limit inside validation-units-imp018 after its 68,776 checks passed; that suite was re-run on its own, mutants included, exit 0; encyclopedia and known-answer were run separately, exit 0), `run-tests.sh` passes (schema contract 26/26), whole-engine before/after diff of 749 calculators in both unit systems shows only the repaired pages changed. Not VERIFIED CLOSED: not merged or released; live verification outstanding.
 
 ### GH-DEF-049 — Sway Bar roll stiffness uses arm length for track, misses rad→deg; Track Width has no effect
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** Critical (default 18,378; correct 64,170 lb·in/deg with end links at the track width)
 - **Priority:** P1
 - **Description:** `ct_sway_bar` computes k_bar × (arm/T)² × T²/2 = k_bar × arm²/2 (track cancels) per radian, labelled per degree.
 - **Evidence:** **Evidence class: Independently reproduced (engine executed + independent mathematics, 2026-11-09/10).** engine `F1_12_4_…batch9_1.html` at `main` `d25afa2` (unchanged since `f949cab`, 2026-11-01; live build `v=20261101-0100`). Defaults 6 / 0.875 / 18 / 60 in: 18,378 vs 64,170. Track 40 in and 80 in both give 18,378. Source L5301–5306.
 - **Affected:** `ct_sway_bar`.
 - **Impact:** Roll stiffness 3.5× low; a dead input.
-- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then. Convention still to be approved: end-link motion ratio (1, links at the track width, recommended unless an input is added).
+- **Decision:** Repaired 2026-12-05 (owner direction 2026-12-05: fix the known wrong answers), with the motion ratio MEASURED, not assumed (owner direction 2026-12-05: "end links at the track width is impossible, we need a measurement input"). New Suspension Type box: independent, MR = end-link mount distance from the lower-arm inner pivot ÷ lower-arm length (two new boxes); solid axle, MR = end-link spacing ÷ track width (new box). Roll stiffness = bar rate × MR² × T² × π/180 per degree; the page shows the motion ratio. Track Width now changes the result.
 - **Dependencies:** None.
-- **Revisit:** Stage 2 (calculator repairs), on owner authorisation.
-- **Commits:** None (test only: 3b4268a).
-- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-13, KA-14 (failing, in the known-open ledger `premium/tests/data/known-answer-open.json`).
+- **Revisit:** After an authorized release: verification on the live site; migration 0413 applied to production 2026-12-06.
+- **Commits:** merged to `main` 2026-12-06 (PR #40).
+- **Tests:** KA-13 (MR = 1), KA-14 pass and are removed from the known-open ledger; KA-89 (MR = 9/14, 26,519) added; solid-axle path checked by hand (40 in spacing on a 60 in track: 28,520); formula-fingerprints VERSIONED. Fingerprint fv1-0ea4983f → fv1-1fe0b76a, row in migration 0413 (applied to production 2026-12-06 on the owner\'s direction).
 - **Docs:** `docs/STAGE-1-TEST-INTEGRITY.md`; Phase 0 baseline.
 - **Verification:** 1. Defaults give 64,170 lb·in/deg (±0.5 %). 2. Roll stiffness changes with Track Width.
   The listed known-answer cases pass and are removed from the ledger in the same change; full browser regression passes.
 - **History:** 2026-11-10 — recorded from the Phase 0 baseline (owner-accepted 2026-11-10) and the independent verification of the Nov 9 calculator audit ("Fred" register); known-answer cases added (red on today's engine; green against a temporary corrected copy, `premium/tests/proof/red-green.js`).
+  2026-12-05 — repaired in calculator-page Stage 4 (known wrong answers) on the owner's direction.
 
 ### GH-DEF-050 — Wet Bulb evaluates Stull (2011) with °F where the formula needs °C
 - **Status:** FIXED — UNVERIFIED
@@ -1618,40 +1622,43 @@ This is the **single authoritative register** of known defects, deferred improve
   2026-11-18 — repaired in Stage 2 (7635946). 85 °F / 50 %: 69.6 → 71.3 °F; 110 / 10 %: 58.9 → 68.8 °F; 60 / 30 %: 41.0 → 45.4 °F (Metric: 20.89 → 21.83 °C). Red/green: the listed cases fail on `main` `b58e1f0` (the engine the live site serves, deployment `d25afa2`) and pass on 7635946; isolation: going from the previous commit to 7635946 changes only these cases. Regression on the branch head (ceeb32c): all 51 suites of `run-browser-tests.sh` pass (the 2-hour run was stopped by its time limit inside validation-units-imp018 after its 68,776 checks passed; that suite was re-run on its own, mutants included, exit 0; encyclopedia and known-answer were run separately, exit 0), `run-tests.sh` passes (schema contract 26/26), whole-engine before/after diff of 749 calculators in both unit systems shows only the repaired pages changed. Not VERIFIED CLOSED: not merged or released; live verification outstanding.
 
 ### GH-DEF-051 — Bolt Pattern: 4-lug, 8-lug and fallback branches contradict the page's own measuring rule
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** High (default 5-lug is correct; the common 4- and 8-lug paths are wrong)
 - **Priority:** P1
 - **Description:** The page says measure across opposite studs for even counts (PCD = measurement) and adjacent studs for odd counts (PCD = m / sin(π/N)). The code divides 4-lug by sin 45°, 8-lug by sin 22.5°, and other counts by 2·sin(π/N) (half the adjacent-chord value).
 - **Evidence:** **Evidence class: Independently reproduced (engine executed + independent mathematics, 2026-11-09/10).** engine `F1_12_4_…batch9_1.html` at `main` `d25afa2` (unchanged since `f949cab`, 2026-11-01; live build `v=20261101-0100`). 4-lug 4.5: 6.364 vs 4.500; 8-lug 6.5: 16.985 vs 6.500; 10-lug 3.0: 4.854 vs 3.000. Controls correct today: 5-lug 7.656, 6-lug 5.500. Source L3978–3985.
 - **Affected:** `bolt_pattern`.
 - **Impact:** Wrong PCD for common 4- and 8-lug wheels.
-- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then.
+- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then. Repaired 2026-12-03 (owner authorization of 2026-12-03): renderer and registry row now apply the page's own rule to every lug count: even count, PCD = the measurement; odd count, PCD = m / sin(π/N). Valid only for a whole lug count of at least 3 and a measurement above zero (otherwise no number is shown). The registry row had been m / sin(π/5) for every lug count, so a saved calculation was also wrong for 4, 8 and 10 lugs (4.5 in on 4 lugs gave 7.656). A note under the result tells the user which measurement to take for the lug count entered; "In plain language" notes added under the formula. Header text, worked example and the 5-lug default (7.656 in) unchanged.
 - **Dependencies:** None.
-- **Revisit:** Stage 2 (calculator repairs), on owner authorisation.
-- **Commits:** None (test only: 3b4268a).
-- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-18, KA-19, KA-20 (failing, in the known-open ledger `premium/tests/data/known-answer-open.json`).
+- **Revisit:** After an authorized release: verification on the live site. Production `formula_versions` row: migration 0411 applied to production 2026-12-06 on the owner's direction, as 0409 and 0410.
+- **Commits:** merged to `main` 2026-12-06 (PR #35). Formula version fv1-c7d41fe1 → fv1-b346752d: row in `supabase/migrations/0411_formula_versions_gh_def_051_bolt_pattern.sql` (applied to production 2026-12-06). Earlier: test only, 3b4268a.
+- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-18, KA-19, KA-20 (page) and KA-75 to KA-78 (new: registry path, `GH_ENGINE.calculate`): pass (KA-18 to 20 removed from the known-open ledger; KA-18 to 20 and KA-75 to 77 fail on `main` `c0fb1f1`, controls C1, C2 and KA-78 pass on both); `premium/tests/formula-fingerprints.test.js` (VERSIONED); five new engine self-test rows (3-, 4-, 5-, 6- and 8-lug).
 - **Docs:** `docs/STAGE-1-TEST-INTEGRITY.md`; Phase 0 baseline.
 - **Verification:** 1. Even counts return the measurement; odd counts m / sin(π/N); the two controls stay green.
   The listed known-answer cases pass and are removed from the ledger in the same change; full browser regression passes.
+  After release: the calculator checked on the live site.
 - **History:** 2026-11-10 — recorded from the Phase 0 baseline (owner-accepted 2026-11-10) and the independent verification of the Nov 9 calculator audit ("Fred" register); known-answer cases added (red on today's engine; green against a temporary corrected copy, `premium/tests/proof/red-green.js`).
+  2026-12-03 — repaired on `fix/gh-def-051-bolt-pattern` (owner authorization 2026-12-03); found again while comparing the 2025 RaceCalculatorPro prototype with the current catalogue.
 
 ### GH-DEF-052 — Ackermann Angle uses wheelbase ÷ 2 in place of track width and has no track input
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** Critical (default 23.70°; with T = 60 the correct value is 21.80°, 26.16° or 24.23° depending on where R is measured (rear-axle midpoint, outside front wheel centre, outside rear wheel centre). Wrong under every convention)
 - **Priority:** P2
 - **Description:** `ackermann_angle` computes atan(L / (R − L/2)). Wheelbase has no geometric role there; the formula needs track width. The page header prints the L/2 formula; the live formula table (`qa-math-corrections.js`) quotes atan(l/(r−t/2)), which the calculator cannot evaluate. The engine self-test row asserted the L/2 formula; corrected in Stage 1 (now 3 inputs) and in the self-test baseline.
 - **Evidence:** **Evidence class: Independently reproduced (engine executed + independent mathematics, 2026-11-09/10).** engine `F1_12_4_…batch9_1.html` at `main` `d25afa2` (unchanged since `f949cab`, 2026-11-01; live build `v=20261101-0100`). 108 / 300 in: 23.70°. With T = 60 in: 21.80° (R to the rear-axle midpoint), 26.16° (R to the outside front wheel centre), 24.23° (R to the outside rear wheel centre only). 100 / 250 / 72: shipped 26.57° vs 25.05° (rear-axle midpoint), 32.47° (outside front wheel centre), 29.33° (outside rear wheel centre). Source L11204. Round-3 correction (2026-11-10): the earlier wording gave 24.23° / 29.33° as "R to the outside wheel", but those values hold only for the outside REAR wheel centre; the geometry is verified independently in `premium/tests/ackermann-reference.test.js` and `docs/STAGE-1-TEST-INTEGRITY.md` §4.6.
 - **Affected:** `ackermann_angle` renderer and registry row; self-test row `formula:ackermann_angle`; live formula-table patch in `qa-math-corrections.js`.
 - **Impact:** Inside angle off by about −9 % to +9 % at the defaults (+8.7 % against the rear-axle-midpoint value, −9.4 % against the outside-front-wheel value, −2.2 % against the outside-rear-wheel value), more on other geometry.
-- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then. Convention still to be approved: how Turn Radius is measured (rear-axle midpoint recommended, provisional, owner decision D7).
+- **Decision:** Repaired 2026-12-05 (owner direction 2026-12-05: fix the known wrong answers), with the recommended convention for D7: Turn Radius measured to the rear-axle centreline (midpoint of the rear axle), stated on the input label. New Front Track Width input; inside angle = atan(L/(R − T/2)); the page also shows the outside angle atan(L/(R + T/2)). Owner may still overrule D7.
 - **Dependencies:** None.
-- **Revisit:** Stage 2 (calculator repairs), on owner authorisation.
-- **Commits:** None (test only: 3b4268a).
-- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-21 (failing, in the known-open ledger `premium/tests/data/known-answer-open.json`). KA-21 uses the PROVISIONAL rear-axle-midpoint convention (owner decision D7 open) and needs a Track Width input the shipped calculator does not have, so today it fails because the input is missing; it does not check the existing two-input UI. It also requires the Turn Radius label to state "rear-axle centreline".
+- **Revisit:** After an authorized release: verification on the live site; migration 0413 applied to production 2026-12-06.
+- **Commits:** merged to `main` 2026-12-06 (PR #40).
+- **Tests:** KA-21 passes and is removed from the known-open ledger; the engine self-test row passes and is removed from the self-test baseline; formula-fingerprints VERSIONED. Fingerprint fv1-9cf285fb → fv1-408c3d9b, row in migration 0413 (applied to production 2026-12-06 on the owner\'s direction).
 - **Docs:** `docs/STAGE-1-TEST-INTEGRITY.md`; Phase 0 baseline.
 - **Verification:** 1. A Track Width input exists; 108 / 300 / 60 gives the approved-convention value. 2. Self-test row passes and is removed from the baseline. 3. Registry change via the formula-version path (D9).
   The listed known-answer cases pass and are removed from the ledger in the same change; full browser regression passes.
 - **History:** 2026-11-10 — recorded from the Phase 0 baseline (owner-accepted 2026-11-10) and the independent verification of the Nov 9 calculator audit ("Fred" register); known-answer cases added (red on today's engine; green against a temporary corrected copy, `premium/tests/proof/red-green.js`).
+  2026-12-05 — repaired in calculator-page Stage 4 (known wrong answers) on the owner's direction.
 
 ### GH-DEF-053 — Fuel Line Pressure Loss divides roughness in inches by diameter in metres
 - **Status:** FIXED — UNVERIFIED
@@ -1715,22 +1722,23 @@ This is the **single authoritative register** of known defects, deferred improve
   2026-11-18 — cam centerline convention (owner instruction of 2026-11-18, replacing the earlier decision that this page's ICL is installed): recommended ICL kept, advance shown and used on Cam Card, IVC and Exhaust Valve Events, installed = recommended − advance, default advance 0. Defaults 224 / 230 / LSA 110 / ICL 110: installed 110, IVC 42 (was 38 with the hidden 4°), ECL 110, EVO 45, EVC 5 on every page. With 4° advance: installed 106, IVC 38, ECL 114, EVO 49, EVC 1; with 4° retard: installed 114, IVC 46, ECL 106, EVO 41, EVC 9. Red: KA-56..KA-62 fail on `2913c14`; green on the new commit. Not VERIFIED CLOSED: not merged or released.
 
 ### GH-DEF-056 — E85 Blend remove/replace volume is wrong; add branch can exceed the tank with no warning
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** High (remove path: 10.67 gal shown, 8.00 gal correct for E0 replacement)
 - **Priority:** P2
 - **Description:** When the target is below the current ethanol %, `e85_blend` solves an E85 dilution equation and reports its magnitude as the volume to drain and replace. The drain-and-refill volume with ethanol-free gasoline is V(c − t)/c. Separately the default add branch reports 53.3 gal of E85 for 16 gal on board without saying a larger tank is assumed.
 - **Evidence:** **Evidence class: Independently reproduced 2026-11-10 (Fred's audit reported the remove branch; add-branch capacity finding is new).** engine `F1_12_4_…batch9_1.html` at `main` `d25afa2` (unchanged since `f949cab`, 2026-11-01; live build `v=20261101-0100`). 16 gal, E60 → E30, E85 at 75 %: shows 10.67, expected 8.00 (E0 refill). Defaults: 53.33 gal to add.
 - **Affected:** `e85_blend`.
 - **Impact:** Wrong blend when lowering ethanol content.
-- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then. Convention still to be approved: refill fuel ethanol content (E0 recommended).
+- **Decision:** Repaired 2026-12-05 (owner direction 2026-12-05: fix the known wrong answers), with the recommended convention: refill with ethanol-free gasoline (E0). Fuel to Remove = V(c − t)/c; the page says E10 refill needs a little more. The add branch now shows the fuel in the tank after adding and tells the user to check the tank holds it.
 - **Dependencies:** None.
-- **Revisit:** Stage 2 (calculator repairs), on owner authorisation.
-- **Commits:** None (test only: 3b4268a).
-- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-30 (failing, in the known-open ledger `premium/tests/data/known-answer-open.json`).
+- **Revisit:** After an authorized release: verification on the live site; migration 0413 applied to production 2026-12-06.
+- **Commits:** merged to `main` 2026-12-06 (PR #40).
+- **Tests:** KA-30 passes and is removed from the known-open ledger; formula-fingerprints VERSIONED. Fingerprint fv1-746ea6d9 → fv1-97577f0f, row in migration 0413 (applied to production 2026-12-06 on the owner\'s direction).
 - **Docs:** `docs/STAGE-1-TEST-INTEGRITY.md`; Phase 0 baseline.
 - **Verification:** 1. Remove branch gives V(c − t)/c for the approved refill fuel. 2. The add branch states or checks capacity.
   The listed known-answer cases pass and are removed from the ledger in the same change; full browser regression passes.
 - **History:** 2026-11-10 — recorded from the Phase 0 baseline (owner-accepted 2026-11-10) and the independent verification of the Nov 9 calculator audit ("Fred" register); known-answer cases added (red on today's engine; green against a temporary corrected copy, `premium/tests/proof/red-green.js`).
+  2026-12-05 — repaired in calculator-page Stage 4 (known wrong answers) on the owner's direction.
 
 ### GH-DEF-057 — Road-course fuel stint shows 29 laps for exactly 30 laps of fuel
 - **Status:** FIXED — UNVERIFIED
@@ -1753,40 +1761,42 @@ This is the **single authoritative register** of known defects, deferred improve
   2026-11-18 — repaired in Stage 2 (375a0fb). 30 laps × 0.12 gal + 0.5: Max Green Laps 29 → 30 (Imperial and Metric). Red/green: the listed cases fail on `main` `b58e1f0` (the engine the live site serves, deployment `d25afa2`) and pass on 375a0fb; isolation: going from the previous commit to 375a0fb changes only these cases. Regression on the branch head (ceeb32c): all 51 suites of `run-browser-tests.sh` pass (the 2-hour run was stopped by its time limit inside validation-units-imp018 after its 68,776 checks passed; that suite was re-run on its own, mutants included, exit 0; encyclopedia and known-answer were run separately, exit 0), `run-tests.sh` passes (schema contract 26/26), whole-engine before/after diff of 749 calculators in both unit systems shows only the repaired pages changed. Not VERIFIED CLOSED: not merged or released; live verification outstanding.
 
 ### GH-DEF-058 — Empty or non-numeric required inputs silently fall back to the coded default
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** High (a plausible result is shown from no input: 416 calculators, 1,125 fields)
 - **Priority:** P1
 - **Description:** `vd(id, fallback)` (L1815, 1,028 call sites) returns the default when a box is blank or not a number, so the calculator shows a normal-looking result. `certValue()` (1,010 call sites) already fails safe with "—" and "Validation required".
 - **Evidence:** **Evidence class: Independently reproduced (full 7-value battery, all 743 calculators, live runtime layer loaded, 2026-11-09; reclassified 2026-11-10).** Blank input: 1,125 fields on 416 calculators show unchanged results while the same field demonstrably changes the result for other values (confirmed silent fallback). Separately 96 fields on 28 calculators showed no observable effect for any value (GH-ENG-024), and 1,070 fields fail safe. Fred's count (1,077) used a different method; his raw records are unavailable.
 - **Affected:** `vd()` and every renderer that reads through it.
 - **Impact:** Users get a confident answer computed from numbers they never entered.
-- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then. Convention still to be approved: block vs warn-and-compute (owner decision D4).
+- **Decision:** Repaired 2026-12-05 (owner direction 2026-12-05: fix the known wrong answers), decision D4 taken as BLOCK: a box read through vd() that is empty or holds no number withholds every result on the page ("—") and a note names the box. vd() still returns the default internally so no renderer meets an unexpected NaN; the page guard (ghResultGuard, run by renderCalc after the page is built) does the withholding. Only boxes of the page being re-rendered count. Zero stays valid. Sweep of all 744 calculators at their defaults: 0 false warnings.
 - **Dependencies:** Owner decision D4.
-- **Revisit:** Stage 2 (calculator repairs), on owner authorisation.
-- **Commits:** None (test only: 3b4268a).
-- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-32 to KA-40 (controls KA-C3, KA-C4 pass) (failing, in the known-open ledger `premium/tests/data/known-answer-open.json`).
+- **Revisit:** After an authorized release: verification on the live site.
+- **Commits:** merged to `main` 2026-12-06 (PR #40).
+- **Tests:** KA-32 to KA-40 pass and are removed from the known-open ledger; controls KA-C3, KA-C4 still pass.
 - **Docs:** `docs/STAGE-1-TEST-INTEGRITY.md`; Phase 0 baseline.
 - **Verification:** 1. Blank or non-numeric REQUIRED inputs give no number, with a message, on every affected calculator (battery re-run: 0). 2. Zero stays valid where the model allows.
   The listed known-answer cases pass and are removed from the ledger in the same change; full browser regression passes.
 - **History:** 2026-11-10 — recorded from the Phase 0 baseline (owner-accepted 2026-11-10) and the independent verification of the Nov 9 calculator audit ("Fred" register); known-answer cases added (red on today's engine; green against a temporary corrected copy, `premium/tests/proof/red-green.js`).
+  2026-12-05 — repaired in calculator-page Stage 4 (known wrong answers) on the owner's direction.
 
 ### GH-DEF-059 — No physical plausibility limits: results of 10¹² and more are shown with no warning
-- **Status:** OPEN
+- **Status:** FIXED — UNVERIFIED
 - **Severity:** High (148 fields reach ≥1e12 from a 1e9 input with no warning)
 - **Priority:** P1
 - **Description:** Range warnings cover 140 boxes; the live render guard blocks only NaN and Infinity. Huge finite results are shown as normal numbers.
 - **Evidence:** **Evidence class: Independently reproduced (full battery, 2026-11-09).** Examples: `ct_sway_bar` 3.1e40, `coil_spring` 9.2e39, `driveshaft_torque_capacity` 9.8e34, `hp_trap_speed` 2.7e23, `fuel_line_loss` 1.2e14. 157 fields ≥1e12 in total, 148 unwarned (Fred: 99; method unknown).
 - **Affected:** `field()` range warnings, `qa-math-corrections.js` render guard, every renderer without input limits.
 - **Impact:** Nonsense results presented as valid.
-- **Decision:** Recorded only. No formula may change before Stage 2 is authorised; the repair is designed and reviewed then.
+- **Decision:** Repaired 2026-12-05 (owner direction 2026-12-05: fix the known wrong answers): any shown result of 1e12 or more is withheld ("—") with a note to check the inputs, by the same page guard as GH-DEF-058, whatever path the renderer used to print the number. On unit-conversion pages, where a large number can be legitimate, it is shown with the note instead. Per-input physical limits remain a possible refinement (GH-IMP), not needed for this defect.
 - **Dependencies:** Owner decision D4.
-- **Revisit:** Stage 2 (calculator repairs), on owner authorisation.
-- **Commits:** None (test only: 3b4268a).
-- **Tests:** `premium/tests/known-answer-critical.test.js` cases KA-41 to KA-44 (failing, in the known-open ledger `premium/tests/data/known-answer-open.json`).
+- **Revisit:** After an authorized release: verification on the live site.
+- **Commits:** merged to `main` 2026-12-06 (PR #40).
+- **Tests:** KA-41 to KA-44 pass and are removed from the known-open ledger.
 - **Docs:** `docs/STAGE-1-TEST-INTEGRITY.md`; Phase 0 baseline.
 - **Verification:** 1. Each affected input has physically justified limits; out-of-range input warns or withholds the result; no unwarned ≥1e12 result in the battery.
   The listed known-answer cases pass and are removed from the ledger in the same change; full browser regression passes.
 - **History:** 2026-11-10 — recorded from the Phase 0 baseline (owner-accepted 2026-11-10) and the independent verification of the Nov 9 calculator audit ("Fred" register); known-answer cases added (red on today's engine; green against a temporary corrected copy, `premium/tests/proof/red-green.js`).
+  2026-12-05 — repaired in calculator-page Stage 4 (known wrong answers) on the owner's direction.
 
 ### GH-DEF-060 — Engine self-test asserted three defective formulas, so it passed a wrong engine
 - **Status:** FIXED — UNVERIFIED
@@ -2005,7 +2015,93 @@ This is the **single authoritative register** of known defects, deferred improve
   2. Single tab: unchanged behaviour.
 - **History:** 2026-11-18 — observed during the GH-DEF-070 investigation, investigated with controlled two-tab tests and registered on the owner's instruction. Limitations: Chromium only; each case run once per build; the two not-reachable stores above were not tested.
 
+### GH-DEF-072 — Wire Gauge undersizes cable on high-current circuits and oversizes it on small ones
+- **Status:** FIXED — UNVERIFIED
+- **Severity:** Critical (a starter, winch or amplifier feed sized from the page can be about a sixth of the copper needed: overheating and fire risk)
+- **Priority:** P1
+- **Description:** `wire_gauge` (Free, "Wire Gauge / Ampacity") computed the required circular mils correctly (CM = 2 × 12.9 × I × L ÷ Vdrop) but picked the gauge from cut-offs at about half each gauge's real area (527 cmil for 20 AWG, which has 1,022) and returned 6 AWG for anything above 8,370 cmil. 200 A over 15 ft at 0.5 V needs 154,800 cmil (3/0); the page said 6 AWG (26,240 cmil). 20 A over 10 ft at 0.5 V needs 10,320 cmil (10 AWG); the page said 6 AWG. Renderer and registry row were the same.
+- **Evidence:** **Evidence class: Independently reproduced 2026-12-05** (formula read from the page and registry; values recomputed by hand against standard AWG areas).
+- **Affected:** `wire_gauge` renderer and registry row (fv1-fd58ce46).
+- **Impact:** Wrong result on the live (unreleased) Free site until released.
+- **Decision:** Repaired 2026-12-05 (owner direction 2026-12-05: "Just fix it"): the smallest standard AWG with area ≥ CM, 20 AWG to 4/0 (1/0 to 4/0 are AWG 0 to −3 in saved or exported numbers); above 4/0 no size is returned and the page says so. The page shows the selected wire's area and a note that this is voltage-drop sizing only, with ampacity to be checked separately.
+- **Dependencies:** None.
+- **Revisit:** After an authorized release: verification on the live site; migration 0412 applied to production 2026-12-06.
+- **Commits:** on `feature/calculator-pages-stage2-free` (not merged).
+- **Tests:** KA-79, KA-80 (page), KA-81 (registry); three engine self-test rows; formula-fingerprints VERSIONED. Fingerprint fv1-fd58ce46 → fv1-1e515343, row in migration 0412 (applied to production 2026-12-06 on the owner\'s direction).
+- **Docs:** `docs/CALCULATOR-PAGE-AUDIT-2026-12-05.md` (Stage 2).
+- **Verification:** The listed known-answer cases pass on the branch and fail on `main`; full browser regression passes. After release: the calculator checked on the live site.
+- **History:** 2026-12-05 — found and repaired during calculator-page Stage 2 (Free) on the owner's direction.
+
+### GH-DEF-073 — Lease vs Buy subtracts a hidden 40 % of price as the bought car's end value, ignoring the residual entered
+- **Status:** FIXED — UNVERIFIED
+- **Severity:** High (the lease-or-buy conclusion can flip: the default case understates the bought car's end value by 5,250)
+- **Priority:** P2
+- **Description:** `lease_vs_buy` "Buy Net Cost (after equity)" subtracted a fixed 40 % of price whatever residual % was entered, while the lease side used the entered residual. Reported earlier as part of GH-ENG-021 (hypothesis, Fred-only); reproduced here from the formula.
+- **Evidence:** **Evidence class: Independently reproduced 2026-12-05** (registry and renderer read: `price_lv*0.4`).
+- **Affected:** `lease_vs_buy` renderer and registry row (fv1-8034efb4).
+- **Impact:** Wrong result on the live (unreleased) Free site until released.
+- **Decision:** Repaired 2026-12-05: the bought car is worth the entered residual at the end of the term (same assumption both ways; the loan term equals the lease term). The page note states the assumption with the value.
+- **Dependencies:** None.
+- **Revisit:** After an authorized release: verification on the live site; migration 0412 applied to production 2026-12-06.
+- **Commits:** on `feature/calculator-pages-stage2-free` (not merged).
+- **Tests:** KA-82 (registry), KA-83 (page); one engine self-test row; formula-fingerprints VERSIONED. Fingerprint fv1-8034efb4 → fv1-db442be8, migration 0412 (applied to production 2026-12-06 on the owner\'s direction).
+- **Docs:** `docs/CALCULATOR-PAGE-AUDIT-2026-12-05.md` (Stage 2).
+- **Verification:** The listed known-answer cases pass on the branch and fail on `main`; full browser regression passes. After release: the calculator checked on the live site.
+- **History:** 2026-12-05 — found and repaired during calculator-page Stage 2 (Free) on the owner's direction.
+
+### GH-DEF-074 — Stripe Win Margin converts the time gap to distance at a fixed ~60 mph
+- **Status:** FIXED — UNVERIFIED
+- **Severity:** Medium (the distance margin is understated by about half at typical trap speeds; informational result)
+- **Priority:** P3
+- **Description:** `stripe_win_margin` converted the time margin to feet at 88 ft/s (about 60 mph) while cars cross the stripe at 100 mph or more, so 0.046 s at 128 mph (8.6 ft) showed as 4.0 ft. Its registry output label was also a raw template string (`${win?'YOU WIN':'OPPONENT WINS'}`).
+- **Evidence:** **Evidence class: Independently reproduced 2026-12-05** (renderer and registry read).
+- **Affected:** `stripe_win_margin` renderer and registry row (fv1-57ece34b).
+- **Impact:** Wrong result on the live (unreleased) Free site until released.
+- **Decision:** Repaired 2026-12-05: new input Trap Speed (trailing car, default 128 mph); distance = Δt × mph × 5280 ÷ 3600, shown as a result ("Margin at the Stripe"); registry outputs "Margin of Victory" (s) and "Margin at the Stripe" (ft).
+- **Dependencies:** None.
+- **Revisit:** After an authorized release: verification on the live site; migration 0412 applied to production 2026-12-06.
+- **Commits:** on `feature/calculator-pages-stage2-free` (not merged).
+- **Tests:** KA-84 (page), KA-85 (registry); one engine self-test row; formula-fingerprints VERSIONED. Fingerprint fv1-57ece34b → fv1-261ef320, migration 0412 (applied to production 2026-12-06 on the owner\'s direction).
+- **Docs:** `docs/CALCULATOR-PAGE-AUDIT-2026-12-05.md` (Stage 2).
+- **Verification:** The listed known-answer cases pass on the branch and fail on `main`; full browser regression passes. After release: the calculator checked on the live site.
+- **History:** 2026-12-05 — found and repaired during calculator-page Stage 2 (Free) on the owner's direction.
+
+### GH-DEF-075 — Universal Unit Converter resets to Length and clears the answer when a value is typed
+- **Status:** FIXED — UNVERIFIED
+- **Severity:** Medium (the converter cannot be used for anything but Length without re-selecting after every keystroke)
+- **Priority:** P3
+- **Description:** `universal_automotive_converter` kept its Category / From / To in plain selects that were not part of the page state. Typing in the Value box re-renders the page, which rebuilt the selects at Length / in / in and removed the result; the selects also lacked the page's field styles and the Convert button used an undefined class (unstyled).
+- **Evidence:** **Evidence class: Independently reproduced 2026-12-05** (headless Chromium: Pressure, psi → kPa, convert = 6.894757 kPa; type 30 in Value → Category Length, From in, no result).
+- **Affected:** `RENDERS.universal_automotive_converter` (the active override).
+- **Impact:** Wrong-looking or missing results; the page looked broken.
+- **Decision:** Repaired 2026-12-05: category and units held in `CALC_PERSISTENT_STATE`, styled like every other field, result updated as you type (no button). The conversion factors (`ghE101DoUniversal`) are unchanged.
+- **Dependencies:** None.
+- **Revisit:** After an authorized release: checked on the live site.
+- **Commits:** on `feature/calculator-pages-stage2-free` (not merged).
+- **Tests:** Checked in headless Chromium (Pressure, psi → kPa, typing 30 keeps the selection and shows 206.8427 kPa). No automated test covers re-render persistence yet.
+- **Docs:** `docs/CALCULATOR-PAGE-AUDIT-2026-12-05.md` (Stage 2).
+- **Verification:** Select a non-Length category and units, type a value: selection kept, result shown and correct.
+- **History:** 2026-12-05 — found during the Stage 2 eye check of special-layout pages and repaired on the owner's direction.
+
+### GH-DEF-076 — Oil Clearance Flow used the diametral clearance as the gap height
+- **Status:** FIXED — UNVERIFIED
+- **Severity:** Medium (the idealized flow was 2× the model's own value at every input: 0.07 GPM shown, 0.035 GPM correct at the defaults)
+- **Priority:** P2
+- **Description:** `oil_clearance_flow` (Premium expansion) unwraps the bearing clearance into a parallel-plate gap but cubed the DIAMETRAL clearance as the gap height (8× the flow) over one full-length leak path. A journal bearing's gap is the radial clearance (half the diametral), and oil fed at mid-length leaves both sides over half the length each (4× a single full-length path). Net: Q = π D c³ Δp ÷ (24 μ L) with c the diametral clearance; the page showed ÷ 12.
+- **Evidence:** **Evidence class: Independent review 2026-12-05** (a fresh reviewer comparing the Stage 3 display formulas with the renderer code; derivation re-checked by hand).
+- **Affected:** `oil_clearance_flow` renderer, header text, display formula and worked example. No registry row (Premium expansion), so no formula_versions migration.
+- **Impact:** The screening flow figure was twice the model's value.
+- **Decision:** Repaired 2026-12-05 in calculator-page Stage 4 on the owner's direction to fix the known wrong answers.
+- **Dependencies:** None.
+- **Revisit:** After an authorized release: verification on the live site.
+- **Commits:** merged to `main` 2026-12-06 (PR #40).
+- **Tests:** Defaults give 0.035 GPM (π × 2.1 × 0.0025³ × 40 ÷ (24 × 1.5e-6 × 0.85) in³/s × 60 ÷ 231); full browser regression passes.
+- **Docs:** `docs/CALCULATOR-PAGE-AUDIT-2026-12-05.md` (Stage 4).
+- **Verification:** The default result is 0.035 GPM; the header and display formula say radial gap, mid-length feed, both sides.
+- **History:** 2026-12-05 — found by the independent review of the Stage 3 Premium formulas and repaired in Stage 4.
+
 ## B. Deferred improvements
+
 
 ### GH-IMP-001 — Energy in ft-lb is labelled "N·m" rather than "J" in Metric
 - **Status:** VERIFIED CLOSED
@@ -3119,7 +3215,7 @@ This is the **single authoritative register** of known defects, deferred improve
 - **Status:** OPEN
 - **Severity:** Unknown (not yet reproduced independently)
 - **Priority:** P2
-- **Description:** `ct_tire_temp_balance`, `injector_flow`, `injector_sizing`, `lease_vs_buy` (hidden 40 % residual). Fred's `drivetrain_loss` record is already GH-EXP-001 (expected behaviour) and is excluded.
+- **Description:** `ct_tire_temp_balance`, `injector_flow`, `injector_sizing`, `lease_vs_buy` (hidden 40 % residual). 2026-12-05: `lease_vs_buy` reproduced and repaired as GH-DEF-073; the other three remain hypotheses. Fred's `drivetrain_loss` record is already GH-EXP-001 (expected behaviour) and is excluded.
 - **Evidence:** **Evidence class: Fred-only.**
 - **Affected:** Listed calculators.
 - **Impact:** To be established when reproduced.
@@ -3360,10 +3456,10 @@ This is the **single authoritative register** of known defects, deferred improve
 - **History:** 2026-10-12 — entered from the reconciliation document.
 
 ### GH-FUT-007 — Stripe billing
-- **Status:** DEFERRED
+- **Status:** IN PROGRESS
 - **Severity:** n/a
 - **Priority:** Deferred
-- **Description:** Checkout, customer portal and webhook functions are designed but not implemented; prices exist as approved offers only.
+- **Description:** Checkout, customer portal and webhook functions. Test-mode implementation in a draft PR (2026-11-05), not deployed; see `docs/BILLING-STRIPE.md`. Prices exist as approved offers only; no Stripe price ids yet.
 - **Evidence:** `docs/DESIGN-PREMIUM-FOUNDATION.md` §6.3; `premium-foundation/PREMIUM-FOUNDATION.md`.
 - **Affected:** Platform (not calculators).
 - **Impact:** No paid sign-up path yet.
@@ -3374,7 +3470,7 @@ This is the **single authoritative register** of known defects, deferred improve
 - **Tests:** None.
 - **Docs:** Design and foundation documents above.
 - **Verification:** Defined in the design document.
-- **History:** 2026-10-12 — pointer entry.
+- **History:** 2026-10-12 — pointer entry. 2026-11-05 — Trent lifted the "Stripe later" development deferral; test-mode Checkout, 14-day trial, Customer Portal and webhook implemented and tested without a Stripe account (see `docs/BILLING-STRIPE.md`).
 
 ### GH-FUT-008 — Projects (decision P-3)
 - **Status:** DEFERRED
