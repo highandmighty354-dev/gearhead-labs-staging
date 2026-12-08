@@ -210,6 +210,8 @@
     const auth = Object.freeze({
       async getUser() { const u = currentUser(); return tick(u ? Object.freeze(u) : null); },
       /* Creates the account and profile on first sign-in, as the database's sign-up triggers do. */
+      /* Google sign-in is production-only; capabilities.google is false here, so the shell never offers it. */
+      async signInWithGoogle() { throw new M.GHPError('unavailable', 'Google sign-in isn’t available in development mode.'); },
       async signIn({ email } = {}) {
         email = String(email || '').trim().toLowerCase();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new M.ValidationError({ email: 'Enter a valid email address.' }, 'invalid');
@@ -225,7 +227,11 @@
         return tick({ pendingVerification: false });
       },
       async signOut() { const s = load(); s.session = null; save(s); emit(); return tick(true); },
-      onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); }
+      onChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+      /* same surface as the foundation adapter's session recovery and diagnostics; the local mock never loses a session */
+      async recover() { const u = currentUser(); return tick(u ? Object.freeze(u) : null); },
+      log() {},
+      readLog() { return []; }
     });
 
     const entitlement = Object.freeze({
@@ -295,11 +301,16 @@
 
     return Object.freeze({
       kind: 'development', isDevelopment: true,
-      capabilities: Object.freeze({ magicLink: false, softDelete: true, savedCalculationCreate: false }),
+      capabilities: Object.freeze({ magicLink: false, google: false, softDelete: true, savedCalculationCreate: false }),
       get status() { return 'ready'; },
       onUnavailable() { return () => {}; },
       async probe() { return true; },
-      auth, entitlement, tables, garage, machines, testSetups, analyses, devTools
+      auth, entitlement, tables, garage, machines, testSetups, analyses, devTools,
+      /* Development stand-in for Stripe: no redirect, no payment. Checkout starts the local 14-day trial grant. */
+      billing: Object.freeze({
+        async checkout(interval) { if (interval !== 'month' && interval !== 'year') throw new M.GHPError('billing', 'Choose monthly or yearly billing.'); await devTools.setPlan('trial'); return { simulated: true, trial: true, trialDays: 14 }; },
+        async portal() { return { simulated: true }; }
+      })
     });
   }
 
